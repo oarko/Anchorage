@@ -387,6 +387,38 @@ QString journalReason(const Runner &run, const QString &unit)
                                               QStringLiteral("-n"), QStringLiteral("8"), QStringLiteral("-u"), unit});
     return j.output.trimmed();
 }
+
+// An SMB entry whose credentials= names one of the caller's saved logins that was never
+// written (the password wasn't typed, or it was saved under another server name): say so
+// plainly instead of mount.cifs's "error 2 opening credential file" (user's log,
+// 2026-11-28). Only the caller's own files directly in the credentials folder are looked
+// at, so this never tells anyone whether some other path exists.
+QString missingSavedLogin(const Paths &paths, const Caller &caller, const fstab::Entry &e)
+{
+    if (e.type != QLatin1String("cifs") && e.type != QLatin1String("smb3")) {
+        return {};
+    }
+    const QString own = paths.credentialsDir + QLatin1Char('/') + caller.name + QLatin1Char('-');
+    for (const QString &o : e.options) {
+        const QString n = o.section(QLatin1Char('='), 0, 0);
+        if (n != QLatin1String("credentials") && n != QLatin1String("cred")) {
+            continue;
+        }
+        const QString path = o.section(QLatin1Char('='), 1);
+        if (caller.name.isEmpty() || !path.startsWith(own) || path.mid(paths.credentialsDir.size() + 1).contains(QLatin1Char('/'))) {
+            return {};
+        }
+        struct stat st {};
+        if (::lstat(QFile::encodeName(path).constData(), &st) == 0) {
+            return {};
+        }
+        const QString server = e.spec.startsWith(QLatin1String("//")) ? e.spec.mid(2).section(QLatin1Char('/'), 0, 0) : e.spec;
+        return QStringLiteral("The login for %1 isn't saved yet (%2 is missing). Edit this entry, choose \"With a user name and password\", "
+                              "type the password and click Apply.")
+            .arg(server, path);
+    }
+    return {};
+}
 } // namespace
 
 MountOutcome mountEntry(const Paths &paths, const Caller &caller, const QString &mountPoint, const Runner &run)
@@ -400,6 +432,10 @@ MountOutcome mountEntry(const Paths &paths, const Caller &caller, const QString 
     const mounting::MountPlan plan = mounting::planMountEntry(*fstabData, mountPoint, caller, currentMounts(paths));
     if (!plan.ok()) {
         out.errors = plan.errors;
+        return out;
+    }
+    if (const QString missing = missingSavedLogin(paths, caller, plan.entry); !missing.isEmpty()) {
+        out.errors.append(missing);
         return out;
     }
     if (Status s = ensureMountPoint(paths, caller, mountPoint, false, &out.createdDirs); !s) {

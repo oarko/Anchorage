@@ -25,7 +25,7 @@ enum class Startup {
     NotInFstab,
     AtBoot, // mounted while the computer starts
     OnFirstAccess, // noauto + x-systemd.automount
-    WhenOpened, // noauto: mounted when someone opens it (or by hand)
+    WhenAsked, // noauto: mounted only when someone mounts it (Dolphin, the mount command)
 };
 
 struct Item {

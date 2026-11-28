@@ -69,8 +69,8 @@ public:
     {
         Snapshot s;
         s.fstab = m_fstab;
-        s.volumes = *drives::parseLsblk(readData(QStringLiteral("lsblk-desktop.json")));
-        s.mounts = mounts::parseMountInfo(readData(QStringLiteral("mountinfo-desktop.txt")));
+        s.volumes = *drives::parseLsblk(readData(m_lsblk));
+        s.mounts = mounts::parseMountInfo(readData(m_mountinfo));
         s.mounts.erase(std::remove_if(s.mounts.begin(), s.mounts.end(),
                                       [this](const mounts::Mount &m) {
                                           return unmounted.contains(m.target);
@@ -78,12 +78,12 @@ public:
                        s.mounts.end());
         s.mounts += mountedNow;
         s.backups = m_backupNames;
-        s.me.name = QStringLiteral("oarko");
+        s.me.name = m_user;
         s.me.sudo = m_admin;
         s.me.driveAdmin = m_admin;
         s.me.uid = 1000;
         s.me.gid = 1000;
-        s.accounts = {{1000, 1000, QStringLiteral("oarko"), QStringLiteral("Oarko")}, {1001, 1001, QStringLiteral("anna"), QString()}};
+        s.accounts = {{1000, 1000, m_user, m_fullName}, {1001, 1001, QStringLiteral("anna"), QString()}};
         s.settings = settings;
         return s;
     }
@@ -197,7 +197,7 @@ public:
         calls.append(QStringLiteral("savelogin:") + request.server);
         client::Reply r;
         r.status = client::Reply::Status::Ok;
-        r.data.insert(QStringLiteral("path"), QStringLiteral("/etc/anchorage/credentials/oarko-%1-%2").arg(request.server, request.user));
+        r.data.insert(QStringLiteral("path"), QStringLiteral("/etc/anchorage/credentials/%1-%2-%3").arg(m_user, request.server, request.user));
         done(r);
     }
     QList<requests::Credentials> savedLogins;
@@ -213,12 +213,12 @@ public:
                 b.smb.error = shares::SmbError::NeedsLogin;
                 b.smb.message = QStringLiteral("%1 needs a user name and password.").arg(host);
             } else {
-                b.smb.shares = {{QStringLiteral("test_share"), QString()}, {QStringLiteral("Media"), QStringLiteral("films")}};
+                b.smb.shares = smbShares;
             }
         }
         if (nfs) {
             b.nfsTried = true;
-            b.nfs = {{QStringLiteral("/mnt/NAS_Pool/TVshows"), QStringLiteral("*")}};
+            b.nfs = nfsExports;
             b.nfsVersions = {4, 3};
         }
         done(b);
@@ -278,9 +278,35 @@ public:
     client::Reply::Status nextStatus = client::Reply::Status::Ok;
     QList<verify::Finding> findings;
 
+    QList<shares::Share> smbShares = {{QStringLiteral("test_share"), QString()}, {QStringLiteral("Media"), QStringLiteral("films")}};
+    QList<shares::Share> nfsExports = {{QStringLiteral("/mnt/NAS_Pool/TVshows"), QStringLiteral("*")}};
+
+    // Generic names only, for the README's screenshots (readmeScreenshots).
+    void useReadmeData()
+    {
+        m_lsblk = QStringLiteral("readme/lsblk.json");
+        m_mountinfo = QStringLiteral("readme/mountinfo.txt");
+        m_user = QStringLiteral("alex");
+        m_fullName = QStringLiteral("Alex");
+        m_fstab = readData(QStringLiteral("readme/fstab"));
+        smbShares = {{QStringLiteral("Media"), QStringLiteral("Films and music")},
+                     {QStringLiteral("Photos"), QString()},
+                     {QStringLiteral("Backups"), QStringLiteral("Nightly backups")},
+                     {QStringLiteral("alex"), QStringLiteral("Home folder")}};
+        nfsExports = {{QStringLiteral("/export/photos"), QStringLiteral("192.168.1.0/24")}, {QStringLiteral("/export/media"), QStringLiteral("*")}};
+        const QByteArray before = QByteArray(m_fstab).replace(" noatime,nofail,users 0 0", " noatime,nofail 0 0")
+                                      .replace("nas.local:/export/photos                   /mnt/photos      nfs     nofail,_netdev,noauto,user 0 0\n", "");
+        m_backupNames = {QStringLiteral("fstab-2026-11-27T18-42-10Z"), QStringLiteral("fstab-2026-11-20T09-15-33Z")};
+        m_backups = {{m_backupNames[0], before}, {m_backupNames[1], readData(QStringLiteral("readme/fstab")).left(400)}};
+    }
+
 private:
     bool m_admin;
     QByteArray m_fstab;
+    QString m_lsblk = QStringLiteral("lsblk-desktop.json");
+    QString m_mountinfo = QStringLiteral("mountinfo-desktop.txt");
+    QString m_user = QStringLiteral("oarko");
+    QString m_fullName = QStringLiteral("Oarko");
     // Newest first. The newest differs from the current file in every way the view shows:
     // a changed line, a line only in the file now, a line only in the backup.
     QStringList m_backupNames = {QStringLiteral("fstab-2026-11-24T23-10-05Z"), QStringLiteral("fstab-2026-11-20T17-34-10Z")};
@@ -1222,6 +1248,32 @@ private Q_SLOTS:
         e->reject();
     }
 
+    // The Basic tab reminds what the Access tab says, and its link opens the Access tab.
+    void basicTabShowsWhenItMounts()
+    {
+        auto *src = new FixtureSource(true, "UUID=0000000000000003 /mnt/win ntfs3 nofail 0 0\n");
+        MainWindow w(src);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        selectTile(w, QStringLiteral("win"));
+        EntryEditor *e = openEditor(w, [&w] { w.editSelected(); });
+        auto *line = e->findChild<QLabel *>(QStringLiteral("editor.typeInfo"));
+        QVERIFY(line && line->isVisibleTo(e));
+        QVERIFY2(line->text().contains(QLatin1String("Mounts while the computer starts; only administrators can mount it")), qPrintable(line->text()));
+        QVERIFY(line->text().contains(QLatin1String("Change on the Access tab")));
+        screenshot(*e, QStringLiteral("editor-mounts-when"));
+        e->findChild<QRadioButton *>(QStringLiteral("access.start.1"))->click(); // only when asked
+        e->findChild<QRadioButton *>(QStringLiteral("access.who.1"))->click(); // any user
+        QVERIFY2(line->text().contains(QLatin1String("Mounts only when asked; any user can mount it")), qPrintable(line->text()));
+        e->findChild<QRadioButton *>(QStringLiteral("access.start.2"))->click();
+        QVERIFY(line->text().contains(QLatin1String("Mounts the first time someone opens the folder")));
+        auto *tabs = e->findChild<QTabWidget *>(QStringLiteral("editor.tabs"));
+        tabs->setCurrentIndex(0);
+        Q_EMIT line->linkActivated(QStringLiteral("access"));
+        QCOMPARE(tabs->currentIndex(), 1);
+        e->reject();
+    }
+
     void remountTakesTheBindsAlong()
     {
         const QByteArray fstab = "UUID=0000000000000003 /mnt/win ntfs3 nofail 0 0\n"
@@ -1453,6 +1505,93 @@ private Q_SLOTS:
         QCOMPARE(src->calls.mid(0, 2), QStringList({QStringLiteral("savelogin:nas.example"), QStringLiteral("writefstab")}));
         QCOMPARE(src->savedLogins.last().password, QStringLiteral("pa ss"));
         QVERIFY(!src->onDisk().contains("pa ss"));
+    }
+
+    // credentials= follows the share: login typed before the share (user's log, 2026-11-28).
+    void savedLoginFollowsTheShare()
+    {
+        MainWindow w(new FixtureSource(true));
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        EntryEditor *e = openEditor(w, [&w] { w.newEntry(); });
+        e->findChild<QComboBox *>(QStringLiteral("editor.type"))->setCurrentText(QStringLiteral("cifs"));
+        typeInto(e->findChild<QLineEdit *>(QStringLiteral("editor.loginUser")), QStringLiteral("oarko"));
+        typeInto(e->findChild<QLineEdit *>(QStringLiteral("editor.loginPassword")), QStringLiteral("pw"));
+        typeInto(e->findChild<QLineEdit *>(QStringLiteral("editor.spec")), QStringLiteral("//truenas.local/oarko"));
+        typeInto(e->findChild<QLineEdit *>(QStringLiteral("editor.mountPoint")), QStringLiteral("/mnt/nas"));
+        QVERIFY2(e->entry().options.contains(QStringLiteral("credentials=/etc/anchorage/credentials/oarko-truenas.local-oarko")),
+                 qPrintable(e->entry().options.join(QLatin1Char(','))));
+        QCOMPARE(e->pendingLogin()->server, QStringLiteral("truenas.local"));
+        e->reject();
+    }
+
+    // "Keep the saved login" doesn't fit another server.
+    void keptLoginRefusesAnotherServer()
+    {
+        auto *src = new FixtureSource(
+            true, "//truenas.local/oarko /home/oarko/nas cifs nofail,_netdev,credentials=/etc/anchorage/credentials/oarko-truenas.local-oarko 0 0\n");
+        MainWindow w(src);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        selectTile(w, QStringLiteral("oarko"));
+        EntryEditor *e = openEditor(w, [&w] { w.editSelected(); });
+        QCOMPARE(e->findChild<QComboBox *>(QStringLiteral("editor.loginMode"))->currentData().toInt(), 2);
+        QVERIFY(okButton(e)->isEnabled());
+        typeInto(e->findChild<QLineEdit *>(QStringLiteral("editor.spec")), QStringLiteral("//10.12.6.12/oarko"));
+        QVERIFY(!okButton(e)->isEnabled());
+        QVERIFY(e->findChild<QLabel *>(QStringLiteral("editor.issues"))->text().contains(QLatin1String("The saved login is for truenas.local")));
+        typeInto(e->findChild<QLineEdit *>(QStringLiteral("editor.spec")), QStringLiteral("//truenas.local/oarko"));
+        QVERIFY(okButton(e)->isEnabled());
+        e->reject();
+    }
+
+    // The README's screenshots, with generic names only (tests/data/readme). Runs only when
+    // ANCHORAGE_README_SHOTS names a folder; take them in a real Plasma session for Breeze.
+    void readmeScreenshots()
+    {
+        const QString dir = qEnvironmentVariable("ANCHORAGE_README_SHOTS");
+        if (dir.isEmpty()) {
+            QSKIP("set ANCHORAGE_README_SHOTS=<folder> to take the README's screenshots");
+        }
+        const auto shot = [&dir](QWidget &widget, const QString &name) {
+            QCoreApplication::processEvents();
+            QTest::qWait(300);
+            QVERIFY(widget.grab().save(dir + QLatin1Char('/') + name + QStringLiteral(".png")));
+        };
+        auto *src = new FixtureSource(true);
+        src->useReadmeData();
+        MainWindow w(src);
+        w.resize(1280, 760);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        selectTile(w, QStringLiteral("Games"));
+        shot(w, QStringLiteral("main"));
+
+        EntryEditor *e = openEditor(w, [&w] { w.editSelected(); });
+        QVERIFY(e);
+        auto *tabs = e->findChild<QTabWidget *>(QStringLiteral("editor.tabs"));
+        tabs->setCurrentIndex(0);
+        shot(*e, QStringLiteral("editor-basic"));
+        tabs->setCurrentIndex(1);
+        shot(*e, QStringLiteral("editor-access"));
+        e->reject();
+
+        QDialog *dlg = nullptr;
+        connect(&w, &MainWindow::connectOpened, this, [&dlg](QDialog *d) { dlg = d; });
+        w.connectToServer();
+        QVERIFY(dlg);
+        dlg->findChild<QLineEdit *>(QStringLiteral("connect.address"))->setText(QStringLiteral("nas.local"));
+        dlg->findChild<QLineEdit *>(QStringLiteral("connect.user"))->setText(QStringLiteral("alex"));
+        dlg->findChild<QLineEdit *>(QStringLiteral("connect.password"))->setText(QStringLiteral("example"));
+        qobject_cast<ConnectDialog *>(dlg)->list();
+        auto *tree = dlg->findChild<QTreeWidget *>(QStringLiteral("connect.shares"));
+        tree->expandAll();
+        tree->setCurrentItem(tree->topLevelItem(0)->child(0));
+        shot(*dlg, QStringLiteral("connect"));
+        dlg->reject();
+
+        selectPlace(w, PlacesPanel::Place::Backups);
+        shot(w, QStringLiteral("backups"));
     }
 
     void nfsExportWithVersionChoice()

@@ -299,6 +299,57 @@ private Q_SLOTS:
         QVERIFY(!service::unmount(paths, standard, QStringLiteral("/mnt/data"), false, fake).ok()); // nothing mounted
     }
 
+    // credentials= names one of your saved logins that was never written: a plain message
+    // and no mount.cifs run (user's log, 2026-11-28). Other paths are left to mount.cifs.
+    void missingSavedLoginIsExplained()
+    {
+        QTemporaryDir tmp;
+        service::Paths paths;
+        paths.fstabDir = tmp.path() + QStringLiteral("/etc");
+        paths.fstabName = QStringLiteral("fstab");
+        paths.configDir = tmp.path() + QStringLiteral("/etc/anchorage");
+        paths.backupDir = paths.configDir + QStringLiteral("/backups");
+        paths.credentialsDir = paths.configDir + QStringLiteral("/credentials");
+        paths.mountRoot = tmp.path() + QStringLiteral("/root");
+        paths.mountInfo = tmp.path() + QStringLiteral("/mountinfo");
+        paths.procRoot = tmp.path() + QStringLiteral("/proc");
+        QVERIFY(QDir().mkpath(paths.credentialsDir) && QDir().mkpath(paths.mountRoot + QStringLiteral("/mnt")) && QDir().mkpath(paths.procRoot));
+        const auto write = [](const QString &path, const QByteArray &data) {
+            QFile f(path);
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write(data);
+        };
+        const QString cred = paths.credentialsDir + QStringLiteral("/anna-truenas.local-anna");
+        write(paths.fstabDir + QStringLiteral("/fstab"),
+              (QStringLiteral("//truenas.local/anna /mnt/nas cifs nofail,_netdev,credentials=%1 0 0\n"
+                              "//truenas.local/other /mnt/other cifs nofail,_netdev,credentials=/root/elsewhere 0 0\n")
+                   .arg(cred))
+                  .toUtf8());
+        write(paths.mountInfo, "1 0 8:1 / / rw - btrfs /dev/nvme0n1p2 rw\n");
+        QList<QStringList> calls;
+        const service::Runner fake = [&](const QString &program, const QStringList &args) {
+            calls.append(QStringList{program} + args);
+            return service::CommandResult{1, QStringLiteral("mount error")};
+        };
+
+        auto o = service::mountEntry(paths, sudoer, QStringLiteral("/mnt/nas"), fake);
+        QVERIFY(!o.ok());
+        QVERIFY2(o.errors.join(QString()).contains(QLatin1String("The login for truenas.local isn't saved yet")), qPrintable(o.errors.join(QLatin1Char(' '))));
+        QVERIFY(calls.isEmpty());
+
+        // Not one of anna's saved logins: nothing is said about whether it exists.
+        o = service::mountEntry(paths, sudoer, QStringLiteral("/mnt/other"), fake);
+        QVERIFY(!o.errors.join(QString()).contains(QLatin1String("isn't saved yet")));
+        QVERIFY(!calls.isEmpty());
+
+        // Once saved, mount.cifs is run.
+        calls.clear();
+        write(cred, "username=anna\npassword=x\n");
+        o = service::mountEntry(paths, sudoer, QStringLiteral("/mnt/nas"), fake);
+        QVERIFY(!o.errors.join(QString()).contains(QLatin1String("isn't saved yet")));
+        QVERIFY(!calls.isEmpty());
+    }
+
     void findsProgramsUsingAFolder()
     {
         // This test's own working directory is on the file system holding the temp folder.

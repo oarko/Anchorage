@@ -1,0 +1,13 @@
+24 1 0:22 /@ / rw,noatime shared:1 - btrfs /dev/nvme0n1p2 rw,ssd,space_cache=v2,subvolid=256,subvol=/@
+25 24 0:5 / /proc rw,nosuid,nodev,noexec,relatime shared:12 - proc proc rw
+26 24 0:23 / /sys rw,nosuid,nodev,noexec,relatime shared:2 - sysfs sysfs rw
+40 24 0:22 /@home /home rw,noatime shared:3 - btrfs /dev/nvme0n1p2 rw,ssd,space_cache=v2,subvolid=257,subvol=/@home
+42 24 259:1 / /boot/efi rw,relatime shared:5 - vfat /dev/nvme0n1p1 rw,fmask=0077,dmask=0077
+43 24 0:40 / /tmp rw,nosuid,nodev,noatime shared:6 - tmpfs tmpfs rw,mode=1777
+60 24 8:1 / /mnt/games rw,noatime shared:30 - ext4 /dev/sda1 rw
+61 24 8:17 / /srv/shared rw,noatime shared:31 - btrfs /dev/sdb1 rw,space_cache=v2,subvolid=5,subvol=/
+62 24 8:33 / /mnt/windrive rw,relatime shared:32 - ntfs3 /dev/sdc1 rw,uid=1000,gid=1000,umask=022
+63 24 8:49 / /run/media/alex/Documents rw,nosuid,nodev,relatime shared:33 - exfat /dev/sdd1 rw,uid=1000,gid=1000
+64 24 8:17 /Library /home/alex/Library rw,noatime shared:34 - ext4 /dev/sda1 rw
+70 24 0:60 / /mnt/media rw,relatime shared:40 - cifs //nas.local/Media rw,vers=3.1.1
+71 24 0:61 / /mnt/photos rw,relatime shared:41 - nfs4 nas.local:/export/photos rw,vers=4.2

@@ -202,7 +202,10 @@ General rules for every zone:
   shown read-only with a shield icon, until "Allow editing system entries" is switched on.
   A red warning banner shows while it's on.
 - Entry editor:
-  - **Basic**: device/share, mount point, filesystem type.
+  - **Basic**: device/share, mount point, filesystem type. Under the filesystem's description,
+    a one-line reminder of the Access tab ("Mounts while the computer starts; only
+    administrators can mount it. Change on the Access tab", the link opens that tab), because
+    people often forget to check when it mounts (user feedback, 2026-11-28).
   - **Access** (plain language), showing the options each choice generates:
     - *When it mounts*: at boot / when clicked (`noauto`) / when the folder is opened (`x-systemd.automount`)
     - *Who can mount*: admins only / any user (`user`) / any user, anyone unmounts (`users`)
@@ -364,6 +367,13 @@ Agreed 2026-11-26:
   server and remote user name, `/etc/anchorage/credentials/<owner>-<server>-<user>`, written
   by a new helper action (driveadmins/sudo; netmount members only their own `<owner>-` files,
   matching the shared-mount rule in §6). Passwords are never shown again or logged.
+  The file name is per server *name*: a login saved for `10.12.6.12` doesn't serve
+  `truenas.local` (agreed 2026-11-28, no reuse across names). The editor rebuilds
+  `credentials=` whenever the share changes, and "Keep the saved login" is refused once the
+  server differs from the entry's. `mountentry` checks the caller's own saved login exists
+  (only `<caller>-…` files directly in the credentials folder, so it reveals nothing about
+  other paths) and otherwise says "The login for <server> isn't saved yet … type the password"
+  instead of mount.cifs's "error 2 opening credential file" (user's log, 2026-11-28).
 - **Missing client tools** (`mount.cifs`, `mount.nfs`): if PackageKit's D-Bus service is
   available, offer **Install** (PackageKit asks for the password through its own polkit
   rules; Anchorage's helper is not involved). Always also show the command for the

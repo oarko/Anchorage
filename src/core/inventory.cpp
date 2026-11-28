@@ -93,7 +93,7 @@ Startup startupOf(const fstab::Entry &e)
     if (e.options.contains(QStringLiteral("x-systemd.automount"))) {
         return Startup::OnFirstAccess;
     }
-    return noauto ? Startup::WhenOpened : Startup::AtBoot;
+    return noauto ? Startup::WhenAsked : Startup::AtBoot;
 }
 
 bool isLocalDeviceSpec(const QString &spec)
