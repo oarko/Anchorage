@@ -7,7 +7,8 @@
 # Output in build/rpm/fc<release>/. The version comes from packaging/anchorage.spec and must
 # match CMakeLists.txt, or the build stops.
 # GitHub turns "~" in uploaded file names into ".", so build/rpm/ also gets copies named like
-# the tag (anchorage-0.9.0-beta1-1.fc45.x86_64.rpm) and SHA256SUMS for them: upload those.
+# the tag (anchorage-0.9.0-beta2-1.fc45.x86_64.rpm), each with its own <file>.sha256: upload
+# those (one checksum file per package, SPEC §12a).
 set -euo pipefail
 
 src=$(cd "$(dirname "$0")/.." && pwd)
@@ -46,10 +47,11 @@ for rel in "${releases[@]}"; do
   '
 done
 cd "$out"
-rm -f anchorage-[0-9]*.rpm SHA256SUMS
+rm -f anchorage-[0-9]*.rpm anchorage-[0-9]*.rpm.sha256 SHA256SUMS
 for f in fc*/anchorage-[0-9]*.x86_64.rpm; do
   b=$(basename "$f")
-  cp "$f" "${b//\~/-}"
+  r=${b//\~/-}
+  cp "$f" "$r"
+  sha256sum "$r" > "$r.sha256" # checked with: sha256sum -c <file>.sha256
+  cat "$r.sha256"
 done
-sha256sum anchorage-[0-9]*.x86_64.rpm > SHA256SUMS
-cat SHA256SUMS

@@ -144,12 +144,14 @@ The full design, including every agreed decision, is in [`docs/SPEC.md`](docs/SP
 > depend on, never on production systems. It warns you about this at every start (you can
 > turn that off for each version).
 
-Download the package for your system (and `SHA256SUMS`) from the
+Download the package for your system, and its `.sha256` file, from the
 [GitHub release](https://github.com/oarko/Anchorage/releases/tag/v0.9.0-beta2) and install it
 with your package manager, which also installs the KDE libraries it needs:
 
 ```sh
-sha256sum -c --ignore-missing SHA256SUMS                # optional: check the download
+# optional: check the download (it prints "OK")
+sha256sum -c anchorage_0.9.0-beta2_amd64.deb.sha256
+sha256sum -c anchorage-0.9.0-beta2-1.fc45.x86_64.rpm.sha256
 
 sudo apt install ./anchorage_0.9.0-beta2_amd64.deb      # Kubuntu / Ubuntu 26.04
 sudo dnf install ./anchorage-0.9.0-beta2-1.fc45.x86_64.rpm   # Fedora 45 (fc44: Fedora 44)
