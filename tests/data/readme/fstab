@@ -1,0 +1,13 @@
+# /etc/fstab: static file system information.
+#
+# <file system>                            <mount point>    <type>  <options>  <dump>  <pass>
+UUID=7A1C-22B4                             /boot/efi        vfat    umask=0077 0 2
+UUID=8c2e6b4a-1f3d-4e5a-9b7c-0d1e2f3a4b5c  /                btrfs   subvol=/@,defaults,noatime 0 0
+UUID=8c2e6b4a-1f3d-4e5a-9b7c-0d1e2f3a4b5c  /home            btrfs   subvol=/@home,defaults,noatime 0 0
+tmpfs                                      /tmp             tmpfs   defaults,noatime,mode=1777 0 0
+UUID=5d8f2c71-3a6b-4e90-b1c2-7f4e8a9d0c13  /mnt/games       ext4    noatime,nofail 0 2
+/mnt/games/Library                          /home/alex/Library none    bind,nofail,x-systemd.requires=/mnt/games,x-systemd.requires-mounts-for=/mnt/games 0 0
+UUID=9e4a1b6c-2d7f-4c38-a5e1-3b0c9d8f7a26  /srv/shared      btrfs   noatime,nofail,users 0 0
+UUID=4F2A6C8E1B3D5A70                      /mnt/windrive    ntfs3   nofail,uid=1000,gid=1000,umask=022 0 0
+//nas.local/Media                          /mnt/media       cifs    nofail,_netdev,x-systemd.automount,credentials=/etc/anchorage/credentials/alex-nas.local-alex 0 0
+nas.local:/export/photos                   /mnt/photos      nfs     nofail,_netdev,noauto,user 0 0

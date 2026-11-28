@@ -76,6 +76,29 @@ QLabel *note(const QString &text, QWidget *parent)
     return l;
 }
 
+// The Basic tab's one-line reminder of the Access tab: when it mounts and who may mount it.
+QString mountsWhen(const access::Settings &s, const access::Applicable &can)
+{
+    QString when;
+    switch (s.start) {
+    case access::Start::AtBoot:
+        when = i18n("Mounts while the computer starts");
+        break;
+    case access::Start::OnRequest:
+        when = i18n("Mounts only when asked");
+        break;
+    case access::Start::WhenOpened:
+        when = i18n("Mounts the first time someone opens the folder");
+        break;
+    }
+    QString who;
+    if (can.who) {
+        who = s.who == access::Who::Admins ? i18n("only administrators can mount it") : i18n("any user can mount it");
+    }
+    const QString text = who.isEmpty() ? when : i18nc("when it mounts; who can mount it", "%1; %2", when, who);
+    return i18nc("@info", "%1. <a href=\"access\">Change on the Access tab</a>", text.toHtmlEscaped());
+}
+
 QString categoryName(options::Category c, const QString &type)
 {
     switch (c) {
@@ -317,7 +340,14 @@ QWidget *EntryEditor::buildBasicTab()
     form->addRow(QString(), m_specHint);
     connect(m_spec, &QLineEdit::textEdited, this, [this](const QString &t) {
         m_entry.spec = t;
-        refresh();
+        // credentials= names the server: follow the share, or fstab points at a login
+        // that is saved under another name (user's log, 2026-11-28). applyLogin refreshes.
+        const bool smb = m_entry.type == QLatin1String("cifs") || m_entry.type == QLatin1String("smb3");
+        if (smb && m_loginMode->currentData().toInt() == 1) {
+            applyLogin();
+        } else {
+            refresh();
+        }
     });
     connect(m_identify, &QComboBox::activated, this, [this] {
         if (const auto *v = matchingVolume()) {
@@ -369,6 +399,14 @@ QWidget *EntryEditor::buildBasicTab()
     form->addRow(i18n("File system:"), m_type);
     m_typeInfo = note(QString(), page);
     form->addRow(QString(), m_typeInfo);
+    // Its second line reminds what the Access tab says, which is easy to forget (user
+    // feedback, 2026-11-28); the link opens the Access tab.
+    m_typeInfo->setObjectName(QStringLiteral("editor.typeInfo"));
+    m_typeInfo->setTextFormat(Qt::RichText);
+    m_typeInfo->setTextInteractionFlags(Qt::LinksAccessibleByMouse | Qt::LinksAccessibleByKeyboard);
+    connect(m_typeInfo, &QLabel::linkActivated, this, [this] {
+        m_tabs->setCurrentIndex(1);
+    });
     connect(m_type, &QComboBox::currentTextChanged, this, [this](const QString &t) {
         if (!m_refreshing) {
             typeChanged(t.trimmed());
@@ -1218,6 +1256,9 @@ void EntryEditor::refresh()
     // Access
     const access::Settings s = access::read(m_entry.options, m_entry.type, m_catalogue);
     const access::Applicable can = access::applicable(m_entry.type, m_catalogue);
+    if (m_entry.type != QLatin1String("swap")) {
+        m_typeInfo->setText(m_typeInfo->text() + QStringLiteral("<br>") + mountsWhen(s, can));
+    }
     m_start->button(int(s.start))->setChecked(true);
     m_start->button(int(Start::WhenOpened))->setEnabled(can.automount);
     m_who->button(int(s.who))->setChecked(true);
@@ -1383,6 +1424,13 @@ QList<Issue> EntryEditor::issues() const
         // Found by tests/mounttest.cpp on kernel 7.0.
         warn(QStringLiteral("options"), i18n("The ntfs3 driver ignores these permissions for the drive's top folder: every user can create files there. "
                                              "Choose \"ntfs\" (ntfs-3g) as the file system if that matters."));
+    }
+    if (!m_loginBox->isHidden() && m_loginMode->currentData().toInt() == 2) {
+        const QString was = m_initial.spec.startsWith(QLatin1String("//")) ? m_initial.spec.mid(2).section(QLatin1Char('/'), 0, 0) : QString();
+        if (shareServer().compare(was, Qt::CaseInsensitive) != 0) {
+            error(QStringLiteral("login"), i18n("The saved login is for %1, not %2. Choose \"With a user name and password\" and type the password.",
+                                                was, shareServer()));
+        }
     }
     if (!m_loginBox->isHidden() && m_loginMode->currentData().toInt() == 1) {
         const QString user = m_loginUser->text().trimmed();

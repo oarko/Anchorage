@@ -134,7 +134,7 @@ private:
     QLabel *m_nfsOffered;
     QLabel *m_zone;
     QComboBox *m_type;
-    QLabel *m_typeInfo;
+    QLabel *m_typeInfo; // the file system, then a reminder of the Access tab ("Mounts while ...")
     // Access
     QButtonGroup *m_start;
     QButtonGroup *m_who;

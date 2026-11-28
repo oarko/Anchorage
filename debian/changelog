@@ -1,3 +1,14 @@
+anchorage (0.9.0~beta2) resolute; urgency=medium
+
+  * Fix SMB shares whose saved login was looked for under the wrong name: the
+    login now follows the share's server, and a login that was never saved is
+    explained instead of "error 2 opening credential file".
+  * "Keep the saved login" is refused when the share moves to another server.
+  * Tiles say "When opened" / "When asked", like the editor's Access tab; the
+    Basic tab reminds when the entry mounts and who may mount it.
+
+ -- Arraybytes <anchorage@arraybytes.com>  Sat, 28 Nov 2026 12:00:00 -0600
+
 anchorage (0.9.0~beta1) resolute; urgency=medium
 
   * First beta for testers: drives, binds, network shares and /etc/fstab,

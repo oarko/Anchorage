@@ -9,10 +9,32 @@ mount it", "only the owner can open the files"). Anchorage writes the matching `
 line, checks it, backs up the old file and test-mounts the result. Every option is explained:
 the catalogue covers about 390 mount options for 21 file systems, including SMB and NFS.
 
-> **Status: beta (0.9.0~beta1).** The core works and is tested heavily, including against
-> real drives and real file servers in a test VM, and there is a `.deb` for testers (see
-> [Installing the beta](#installing-the-beta-kubuntu-2604)). Server discovery, "mount on login" and desktop integration are still to come
-> (see [Roadmap](#roadmap)). Try it in a virtual machine, not on a computer you depend on.
+> **Status: beta (0.9.0~beta2).** The core works and is tested heavily, including against
+> real drives and real file servers, on Kubuntu 26.04 and Fedora 45/44 (SELinux on). Packages
+> are on the [release page](#installing-the-beta-kubuntu-2604-fedora-45-and-44). Server
+> discovery, "mount on login" and desktop integration are still to come (see
+> [Roadmap](#roadmap)). Try it in a virtual machine, not on a computer you depend on.
+
+![Anchorage's main window: drives and network shares as tiles, with details of the selected drive](docs/screenshots/main.png)
+
+<table>
+<tr>
+<td><img src="docs/screenshots/editor-basic.png" alt="Entry editor, Basic tab: drive, mount point, file system, and other places it is shown at"></td>
+<td><img src="docs/screenshots/editor-access.png" alt="Entry editor, Access tab: when it mounts, who can mount it, and boot safety, in plain language"></td>
+</tr>
+<tr>
+<td align="center">Choose the drive, where it goes and what file system it has…</td>
+<td align="center">…then when it mounts and who may use it, in plain words.</td>
+</tr>
+<tr>
+<td><img src="docs/screenshots/connect.png" alt="Connect to Server: the SMB shares and NFS exports of a NAS"></td>
+<td><img src="docs/screenshots/backups.png" alt="Backups page: the current /etc/fstab and a backup side by side"></td>
+</tr>
+<tr>
+<td align="center">List a server's SMB shares and NFS exports.</td>
+<td align="center">Compare and restore backups of <code>/etc/fstab</code>.</td>
+</tr>
+</table>
 
 ## What works today
 
@@ -101,15 +123,17 @@ the catalogue covers about 390 mount options for 21 file systems, including SMB 
 
 ## Roadmap
 
-1. A hands-on pass in a real Plasma session (in progress).
-2. **"Mount on login"** for ordinary users (passwords in KWallet), and per-drive "allow users
+Done for the beta: everything under [What works today](#what-works-today), and packages for
+Kubuntu 26.04 and Fedora 45/44. Next, roughly in this order:
+
+1. **"Mount on login"** for ordinary users (passwords in KWallet), and per-drive "allow users
    to mount without a password".
-3. **Finding servers** on the network (mDNS, WS-Discovery).
+2. **Finding servers** on the network (mDNS, WS-Discovery), so you don't have to know the
+   server's name.
+3. Mounting new "Also show it at…" places right after Apply.
 4. **Desktop integration**: Dolphin right-click menus and a Disks & Devices action.
-5. **Packaging**: a `.deb` for Kubuntu and a setup script for the `driveadmins` and `netmount`
-   groups. The final name is settled before the first release.
-6. Later: sharing folders over SMB and NFS (SPEC §16), and mounting removable drives as the
-   user through UDisks.
+5. Later: sharing folders over SMB and NFS, and mounting removable drives as the user
+   through UDisks.
 
 The full design, including every agreed decision, is in [`docs/SPEC.md`](docs/SPEC.md).
 
@@ -121,14 +145,14 @@ The full design, including every agreed decision, is in [`docs/SPEC.md`](docs/SP
 > turn that off for each version).
 
 Download the package for your system (and `SHA256SUMS`) from the
-[GitHub release](https://github.com/oarko/Anchorage/releases/tag/v0.9.0-beta1) and install it
+[GitHub release](https://github.com/oarko/Anchorage/releases/tag/v0.9.0-beta2) and install it
 with your package manager, which also installs the KDE libraries it needs:
 
 ```sh
 sha256sum -c --ignore-missing SHA256SUMS                # optional: check the download
 
-sudo apt install ./anchorage_0.9.0-beta1_amd64.deb      # Kubuntu / Ubuntu 26.04
-sudo dnf install ./anchorage-0.9.0-beta1-1.fc45.x86_64.rpm   # Fedora 45 (fc44: Fedora 44)
+sudo apt install ./anchorage_0.9.0-beta2_amd64.deb      # Kubuntu / Ubuntu 26.04
+sudo dnf install ./anchorage-0.9.0-beta2-1.fc45.x86_64.rpm   # Fedora 45 (fc44: Fedora 44)
 ```
 
 Then open **Anchorage** from the application menu. As an administrator (a member of `sudo`, or
@@ -143,10 +167,7 @@ sudo usermod -aG driveadmins alice   # may change everything (effectively root: 
 They need to log out and in again first. On Fedora, SELinux stays on: Anchorage is tested
 with it enforcing.
 
-**Reporting a problem:** the beta logs what it does. Start it from a terminal (`anchorage`) to
-see the app's lines, and `journalctl -b | grep anchorage` shows the root helper's. Passwords
-are never logged. Please attach both to an issue at
-<https://github.com/oarko/Anchorage/issues>.
+Found a problem? See [Reporting a problem](#testing-the-beta).
 
 **Uninstalling** (`sudo apt remove anchorage`) never changes `/etc/fstab`: drives, binds and
 shares that Anchorage added keep working without it. The beta asks whether to delete
@@ -184,31 +205,73 @@ Fedora 45 and 44 containers and checked with rpmlint: `packaging/build-rpm.sh` (
 `debian/changelog` and must match `CMakeLists.txt`; a `~beta` or `~rc` version is always a
 beta build.
 
-## Testing
+## Testing the beta
 
-Nothing in the test suite touches the real `/etc/fstab` or mounts of the computer it runs on.
+Thank you for trying it! Use a virtual machine or a spare computer: Anchorage edits
+`/etc/fstab`, and a bad line there can stop a computer from starting.
 
-- **Unit and GUI tests** (`ctest`): the fstab reader/writer, permission rules, option
-  catalogue, mount rules, and the real main window built from fixtures (screenshots with
-  `ANCHORAGE_SCREENSHOTS=<dir>`).
-- **Fuzzing** with libFuzzer for the fstab parser, the permission rules and the option parser.
-- **As root, in throwaway containers**: `tests/docker/run-root-tests.sh`, and
-  `tests/docker/run-mount-tests.sh`, which really mounts every Access choice and every catalogue
-  option on 14 file systems (about 1,460 mounts).
-- **In a test VM with real password prompts**: permissions (`tests/vm/e2e.sh`), the editor,
-  mounting and a reboot (`tests/vm/editor.sh`), SMB and NFS options against real servers
-  (`tests/vm/network.sh`), browsing, saving logins and mounting shares against Samba and NFS
-  servers plus a real NAS (`tests/vm/shares.sh`), and real drives attached to the VM
-  (`tests/vm/realdrives_test.sh`), and the `.deb`: install, permissions against the packaged
-  helper, upgrade, and the uninstall rules (`tests/vm/package.sh`). The same suites run in a
-  Fedora KDE VM with SELinux enforcing (`ANCHORAGE_VM=fedora`, made once by
-  `tests/vm/fedora-install.sh`; `.rpm` test: `tests/vm/package-rpm.sh`), and fail on any
-  SELinux denial.
+**Good things to try**
+- Add a spare USB stick or second drive at a folder of your choice, pick when it mounts
+  (at start-up, when asked, or the first time its folder is opened) and who may mount it.
+- **Connect to Server…** with your NAS or another computer's shared folders (SMB or NFS),
+  save the login and add the share. Then restart and check it came back.
+- Show a drive (or one folder on it) at a second place with **Also show it at…**.
+- Change something, look at the Backups page, and restore an older version.
+- Log in as an ordinary user and see what they can and can't do.
 
-These tests have corrected the option catalogue for kernel 7.0 and `mount.cifs`, and found
-real-world surprises that Anchorage now handles: `mount` reporting success for a missing
-`nofail` drive, ntfs3 leaving an NTFS drive's top folder open to every user, and bind mounts
-showing an empty folder when their drive is gone. See `CLAUDE.md` for how each test works.
+**What to expect**
+- A beta warning at every start (you can turn it off for each version).
+- A password prompt from your desktop when you save or mount. That is the root helper
+  asking polkit; the app itself never runs as root.
+- Nothing is written until you click **Apply**. Before writing, Anchorage checks the new file;
+  afterwards it test-mounts every new or changed entry and offers **Undo** if that fails.
+- A backup of `/etc/fstab` before every change, in `/etc/anchorage/backups/`.
+- A saved login belongs to one server *name*: a password saved for `192.168.1.20` isn't used
+  for `nas.local`, even if they are the same computer. If an entry says its login isn't saved
+  yet, edit it and type the password.
+- Not there yet: finding servers on the network by itself, mounting shares at login with a
+  password from KWallet, and Dolphin menus (see [Roadmap](#roadmap)).
+
+**If something goes wrong**
+- Use **Undo** after a failed test mount, or restore a backup from the Backups page.
+- If the computer stops at an emergency prompt while starting, log in there and put the
+  newest backup back (it is the file as it was before the last change), then reboot:
+
+  ```sh
+  mount -o remount,rw /
+  ls -t /etc/anchorage/backups/ | head -1        # e.g. fstab-2026-11-28T13-25-41Z
+  cp /etc/anchorage/backups/<that file> /etc/fstab
+  ```
+- Uninstalling never changes `/etc/fstab` (see [Installing the beta](#installing-the-beta-kubuntu-2604-fedora-45-and-44)).
+
+**Reporting a problem:** what you did, what you expected, and what happened, plus the logs:
+start Anchorage from a terminal (`anchorage`) for the app's lines, and run
+`journalctl -b | grep anchorage` for the helper's. Passwords are never logged, but check
+the logs for server or user names you'd rather not share. Open an issue at
+<https://github.com/oarko/Anchorage/issues>.
+
+## For developers: the test suite
+
+Nothing in the test suite touches the real `/etc/fstab` or the mounts of the computer it
+runs on.
+
+- `ctest --preset dev`: the fstab reader/writer (comments and layout kept byte for byte),
+  permission rules, option catalogue, mount rules, and the real main window built from
+  fixtures.
+- Fuzzing (libFuzzer) for the fstab parser, the permission rules and the option parser.
+- Throwaway containers that run as root: `tests/docker/run-root-tests.sh`, and
+  `tests/docker/run-mount-tests.sh`, which really mounts every Access choice and every option
+  on 14 file systems (about 1,460 mounts).
+- Test VMs (Kubuntu 26.04, and Fedora with SELinux enforcing) with real password prompts:
+  permissions, the editor and a reboot, SMB and NFS servers, real drives, and installing,
+  upgrading and removing the packages (`tests/vm/`).
+- The screenshots above come from generic test data (`tests/data/readme/`):
+  `ANCHORAGE_README_SHOTS=docs/screenshots ./build/dev/bin/guitest readmeScreenshots`.
+
+These tests corrected the option catalogue for kernel 7.0 and `mount.cifs`, and found
+surprises that Anchorage now handles: `mount` reporting success for a missing `nofail`
+drive, ntfs3 leaving an NTFS drive's top folder open to every user, and bind mounts showing
+an empty folder when their drive is gone. [`CLAUDE.md`](CLAUDE.md) explains how each test works.
 
 ## License
 

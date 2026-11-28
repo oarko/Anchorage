@@ -141,10 +141,11 @@ QString InventoryModel::startupText(Startup s)
     switch (s) {
     case Startup::AtBoot:
         return i18n("At startup");
+    // The same words as the editor's Access tab (user feedback, 2026-11-28).
     case Startup::OnFirstAccess:
-        return i18n("On first access");
-    case Startup::WhenOpened:
-        return i18n("When opened");
+        return i18n("When opened"); // x-systemd.automount: the first time someone opens the folder
+    case Startup::WhenAsked:
+        return i18n("When asked"); // noauto: only when someone mounts it
     case Startup::NotInFstab:
         return i18n("Not in fstab");
     }

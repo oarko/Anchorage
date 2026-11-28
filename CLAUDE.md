@@ -161,6 +161,10 @@ These come from the user's requirements and apply to every change:
   FAT and exFAT disk images in the VM, attaches them as loop devices and checks the scanner.
 - **GUI**: `tests/guitest.cpp` builds the real main window from fixtures; set
   `ANCHORAGE_SCREENSHOTS=<dir>` to save screenshots of each view for review.
+  README screenshots: `ANCHORAGE_README_SHOTS=docs/screenshots guitest readmeScreenshots`
+  (offscreen is fine, Breeze is used). They use `tests/data/readme/` (user alex, NAS
+  nas.local, drives Games/Shared Drive/WinDrive/Documents): generic names only, never
+  "Windows" or the developer's real drive, NAS or user names (user's rule, 2026-11-28).
   Message boxes are answered with `clickInNextDialog()`, which only looks at
   `QApplication::activeModalWidget()` (the editor behind a message box has buttons too).
   ctest runs it with `tests/guitest.lsan.supp`: KMessageBox's Notify option hands the text

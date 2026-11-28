@@ -6,7 +6,7 @@
 %global app_id io.github.oarko.anchorage
 
 Name:           anchorage
-Version:        0.9.0~beta1
+Version:        0.9.0~beta2
 # Must come after Version: a global macro is expanded where it is defined.
 %global beta %(echo %{version} | grep -qE '~(beta|rc)' && echo 1 || echo 0)
 Release:        1%{?dist}
@@ -108,6 +108,14 @@ fi
 %{_mandir}/man1/anchorage.1*
 
 %changelog
+* Sat Nov 28 2026 Arraybytes <anchorage@arraybytes.com> - 0.9.0~beta2-1
+- Fix SMB shares whose saved login was looked for under the wrong name: the
+  login now follows the share's server, and a login that was never saved is
+  explained instead of "error 2 opening credential file".
+- "Keep the saved login" is refused when the share moves to another server.
+- Tiles say "When opened" / "When asked", like the editor's Access tab; the
+  Basic tab reminds when the entry mounts and who may mount it.
+
 * Fri Nov 27 2026 Arraybytes <anchorage@arraybytes.com> - 0.9.0~beta1-1
 - First beta for testers: drives, binds, network shares and /etc/fstab, with
   backups and saved logins. Use a virtual machine or a computer you don't

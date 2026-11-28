@@ -99,6 +99,13 @@ def main():
     check("it mounts with the saved login and writes reach the server", res.startswith("RESULT ok") and fs_at("/mnt/e2e-smb") == "cifs"
           and ssh("cat /srv/anchorage-smb/hello.txt").stdout.strip() == "via-cifs", res)
 
+    # The same server by another name: no login saved under it (user's log, 2026-11-28).
+    nocred = f"/etc/anchorage/credentials/dana-localhost-{SMB_USER}"
+    res, _ = con.run(f"edit //localhost/anchorage /mnt/e2e-nologin cifs request admins opt=credentials={nocred}", "dana", PASSWORDS["dana"])
+    res2, _ = con.run("mount-entry /mnt/e2e-nologin", "dana", PASSWORDS["dana"])
+    check("a login never saved under that server name is explained, not 'error 2'", res.startswith("RESULT ok")
+          and res2.startswith("RESULT error") and "isn't saved yet" in res2 and "error 2" not in res2, f"{res} {res2}")
+
     res, _ = con.run("edit 127.0.0.1:/srv/anchorage-nfs /mnt/e2e-nfs nfs request admins", "dana", PASSWORDS["dana"])
     res2, _ = con.run("mount-entry /mnt/e2e-nfs", "dana", PASSWORDS["dana"])
     vers = ssh("findmnt -n -o FSTYPE,OPTIONS --mountpoint /mnt/e2e-nfs").stdout
