@@ -13,6 +13,7 @@
 
 #include <QApplication>
 #include <QCommandLineParser>
+#include <QTimer>
 
 #include <algorithm>
 #include <cstdio>
@@ -82,6 +83,8 @@ int main(int argc, char *argv[])
 
     window = new MainWindow(new SystemDataSource);
     window->show();
+    // While nobody has chosen, driveadmins and administrators are asked (SPEC §12b).
+    QTimer::singleShot(0, window, [window] { window->askAboutUpdates(); });
     launch::apply(parser, *window);
     for (const QStringList &arguments : std::as_const(early)) {
         launch::apply(arguments, *window);

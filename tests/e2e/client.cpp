@@ -300,6 +300,10 @@ int main(int argc, char *argv[])
         st.keepBackups = args.at(2).toInt();
         st.ntfsDriver = args.at(3);
         request = requests::encodeSettings(st);
+        // Optional: the update-check word, sent as typed so the helper's check is tested.
+        if (args.size() >= 5 && !args.at(4).startsWith(QLatin1String("--"))) {
+            request.insert(QStringLiteral("updateCheck"), args.at(4));
+        }
     } else if (cmd == QLatin1String("mount-entry")) {
         action = QStringLiteral("mountentry");
         request = requests::encodeMountPoints(listArgs());

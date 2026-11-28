@@ -13,6 +13,15 @@
 #include <QClipboard>
 #include "backupspage.h"
 #include "launch.h"
+#include "updatecheck.h"
+#include "config-anchorage.h"
+#include <KConfigGroup>
+#include <KSharedConfig>
+#include <QStandardPaths>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QToolButton>
 #include <KActionCollection>
 
 #include <KCategorizedView>
@@ -280,6 +289,15 @@ public:
     client::Reply::Status nextStatus = client::Reply::Status::Ok;
     QList<verify::Finding> findings;
 
+    // GitHub's list of releases (SPEC §12b); empty = offline.
+    void fetchReleases(ReleasesDone done) override
+    {
+        ++releaseFetches;
+        done(releasesJson.isEmpty() ? Result<QByteArray>::failure(QStringLiteral("offline for the test")) : Result<QByteArray>(releasesJson));
+    }
+    QByteArray releasesJson;
+    int releaseFetches = 0;
+
     QList<shares::Share> smbShares = {{QStringLiteral("test_share"), QString()}, {QStringLiteral("Media"), QStringLiteral("films")}};
     QList<shares::Share> nfsExports = {{QStringLiteral("/mnt/NAS_Pool/TVshows"), QStringLiteral("*")}};
 
@@ -321,6 +339,27 @@ private:
         {QStringLiteral("fstab-2026-11-20T17-34-10Z"), readData(QStringLiteral("kubuntu-default.fstab"))},
     };
 };
+
+// A GitHub release as the API returns it (built in code: moc misreads "//" in raw strings).
+QJsonObject githubRelease(const QString &tag, bool prerelease, bool draft = false, const QString &page = QString())
+{
+    return {{QStringLiteral("tag_name"), tag},
+            {QStringLiteral("prerelease"), prerelease},
+            {QStringLiteral("draft"), draft},
+            {QStringLiteral("html_url"), page.isEmpty() ? QStringLiteral("https://github.com/oarko/Anchorage/releases/tag/") + tag : page}};
+}
+QByteArray githubReleases(const QJsonArray &list)
+{
+    return QJsonDocument(list).toJson();
+}
+
+// Forgets when the update check last ran and what it found.
+void resetUpdateState()
+{
+    KConfigGroup g = KSharedConfig::openStateConfig()->group(QStringLiteral("Updates"));
+    g.deleteGroup();
+    g.sync();
+}
 
 // Clicks the button labelled `text` in the next message box that appears.
 void clickInNextDialog(const QString &text, bool *clicked)
@@ -436,6 +475,8 @@ class GuiTest : public QObject
 private Q_SLOTS:
     void initTestCase()
     {
+        // The update check keeps its state in ~/.local/state: use a test location instead.
+        QStandardPaths::setTestModeEnabled(true);
         Q_INIT_RESOURCE(anchorage);
         KLocalizedString::setApplicationDomain("anchorage");
         // Same component name as the real app, so the window finds anchorageui.rc.
@@ -920,6 +961,204 @@ private Q_SLOTS:
         EntryEditor *e = openEditor(w, [&w] { w.editSelected(); });
         QCOMPARE(e->entry().type, QStringLiteral("ntfs"));
         e->reject();
+    }
+
+    // New versions (SPEC §12b): the first question, the notice and the Settings choice.
+    void updatesAreAskedOnceOfAdmins()
+    {
+        resetUpdateState();
+        auto *src = new FixtureSource(true);
+        MainWindow w(src);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        // "Ask Me Later": nothing saved, and not asked again in this run.
+        bool clicked = false;
+        clickInNextDialog(QStringLiteral("Ask Me Later"), &clicked);
+        w.askAboutUpdates();
+        QVERIFY(clicked);
+        QVERIFY(src->settingsWrites.isEmpty());
+        w.askAboutUpdates(); // would hang here if it asked again
+        QVERIFY(src->settingsWrites.isEmpty());
+        QCOMPARE(src->releaseFetches, 0); // nothing is checked before an answer
+
+        // The next start: "Check for New Versions" saves the build's channel for everyone.
+        MainWindow w2(src);
+        w2.show();
+        QSignalSpy answered(&w2, &MainWindow::updatesAnswered);
+        clickInNextDialog(QStringLiteral("Check for New Versions"), &clicked);
+        w2.askAboutUpdates();
+        QVERIFY(clicked);
+        QCOMPARE(answered.count(), 1);
+        QCOMPARE(src->settingsWrites.size(), 1);
+        QCOMPARE(src->settings.updateCheck, updates::defaultChannel(ANCHORAGE_BETA));
+        QTRY_COMPARE(src->releaseFetches, 1); // the first check starts straight away
+        w2.askAboutUpdates(); // answered: not asked again
+        QCOMPARE(src->settingsWrites.size(), 1);
+    }
+
+    void updatesAnswerCanBeNo()
+    {
+        resetUpdateState();
+        auto *src = new FixtureSource(true);
+        MainWindow w(src);
+        w.show();
+        bool clicked = false;
+        clickInNextDialog(QStringLiteral("Don't Check"), &clicked);
+        w.askAboutUpdates();
+        QVERIFY(clicked);
+        QCOMPARE(src->settings.updateCheck, updates::Channel::Off);
+        QCoreApplication::processEvents();
+        QCOMPARE(src->releaseFetches, 0);
+    }
+
+    void updatesNotAskedOfStandardUsers()
+    {
+        resetUpdateState();
+        auto *src = new FixtureSource(false);
+        MainWindow w(src);
+        w.show();
+        w.askAboutUpdates(); // would hang here if it asked
+        QVERIFY(src->settingsWrites.isEmpty());
+        QCoreApplication::processEvents();
+        QCOMPARE(src->releaseFetches, 0);
+    }
+
+    void updateNoticeShowsANewerRelease()
+    {
+        resetUpdateState();
+        const QByteArray json = githubReleases({githubRelease(QStringLiteral("v99.1.0-beta1"), true),
+                                                githubRelease(QStringLiteral("v99.2.0"), false, true), // a draft
+                                                githubRelease(QStringLiteral("v99.0.0"), false),
+                                                githubRelease(QStringLiteral("v0.1.0"), false)});
+        auto *src = new FixtureSource(false); // everyone sees the notice
+        src->settings.updateCheck = updates::Channel::Beta;
+        src->releasesJson = json;
+        MainWindow w(src);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        auto *notice = w.findChild<QToolButton *>(QStringLiteral("updateNotice"));
+        QVERIFY(notice);
+        QTRY_VERIFY(notice->isVisible());
+        QCOMPARE(notice->text(), QStringLiteral("New version available: 99.1.0-beta1")); // not the draft
+        QCOMPARE(w.updateChecker()->available()->page, QStringLiteral("https://github.com/oarko/Anchorage/releases/tag/v99.1.0-beta1"));
+        QCOMPARE(src->releaseFetches, 1);
+        screenshot(w, QStringLiteral("update-notice"));
+
+        // Restarted within the day: shown from what was found, GitHub isn't asked again.
+        {
+            auto *again = new FixtureSource(false);
+            again->settings.updateCheck = updates::Channel::Beta;
+            MainWindow w2(again);
+            w2.show();
+            QCoreApplication::processEvents();
+            QVERIFY(w2.findChild<QToolButton *>(QStringLiteral("updateNotice"))->isVisible());
+            QCOMPARE(again->releaseFetches, 0);
+        }
+
+        // Stable: asks again at once, and only releases count.
+        src->settings.updateCheck = updates::Channel::Stable;
+        w.reload();
+        QTRY_COMPARE(src->releaseFetches, 2);
+        QTRY_COMPARE(notice->text(), QStringLiteral("New version available: 99.0.0"));
+
+        // Within the day nothing is asked; a day later it checks again, and nothing newer
+        // now hides the notice.
+        src->releasesJson = githubReleases({githubRelease(QStringLiteral("v0.1.0"), false)});
+        w.updateChecker()->setNow([] { return QDateTime::currentDateTimeUtc().addSecs(23 * 3600); });
+        w.updateChecker()->checkIfDue();
+        QCOMPARE(src->releaseFetches, 2);
+        w.updateChecker()->setNow([] { return QDateTime::currentDateTimeUtc().addSecs(25 * 3600); });
+        w.updateChecker()->checkIfDue();
+        QCOMPARE(src->releaseFetches, 3);
+        QVERIFY(!notice->isVisible());
+
+        // Off hides it and stops checking.
+        src->releasesJson = json;
+        src->settings.updateCheck = updates::Channel::Off;
+        w.reload();
+        QCoreApplication::processEvents();
+        QVERIFY(!notice->isVisible());
+        QCOMPARE(src->releaseFetches, 3);
+    }
+
+    void updateNoticeOffline()
+    {
+        resetUpdateState();
+        auto *src = new FixtureSource(true);
+        src->settings.updateCheck = updates::Channel::Stable;
+        MainWindow w(src);
+        w.show();
+        QTRY_COMPARE(src->releaseFetches, 1);
+        QVERIFY(!w.findChild<QToolButton *>(QStringLiteral("updateNotice"))->isVisible());
+    }
+
+    // The real request to GitHub (SystemDataSource), only with ANCHORAGE_LIVE_GITHUB=1.
+    void liveGitHubReleases()
+    {
+        if (qEnvironmentVariable("ANCHORAGE_LIVE_GITHUB") != QLatin1String("1")) {
+            QSKIP("set ANCHORAGE_LIVE_GITHUB=1 to ask GitHub's releases API");
+        }
+        SystemDataSource src;
+        std::optional<Result<QByteArray>> reply;
+        src.fetchReleases([&reply](const Result<QByteArray> &r) { reply = r; });
+        QTRY_VERIFY_WITH_TIMEOUT(reply.has_value(), 35000);
+        QVERIFY2(reply->ok(), qPrintable(reply->error()));
+        const auto list = updates::parseReleases(**reply, QStringLiteral(ANCHORAGE_REPOSITORY));
+        QVERIFY2(list.ok(), qPrintable(list.error()));
+        QVERIFY(std::any_of(list->begin(), list->end(), [](const updates::Release &r) {
+            return r.tag == QLatin1String("v0.9.0-beta2") && r.prerelease;
+        }));
+        QCOMPARE(updates::newerRelease(*list, u"0.9.0~beta1", updates::Channel::Beta).has_value(), true);
+    }
+
+    void settingsUpdateChoice()
+    {
+        resetUpdateState();
+        auto *src = new FixtureSource(true);
+        MainWindow w(src);
+        w.show();
+        QDialog *dlg = nullptr;
+        connect(&w, &MainWindow::settingsOpened, this, [&dlg](QDialog *d) { dlg = d; });
+        // Not answered yet: saving other settings keeps it unanswered.
+        w.showSettings();
+        auto *combo = dlg->findChild<QComboBox *>(QStringLiteral("settings.updateCheck"));
+        QVERIFY(combo);
+        QCOMPARE(combo->currentText(), QStringLiteral("Off (not chosen yet)"));
+        QCOMPARE(combo->count(), 4); // + Off, Stable, Beta; no Nightly
+        dlg->findChild<QSpinBox *>(QStringLiteral("settings.keepBackups"))->setValue(12);
+        dlg->accept();
+        QCOMPARE(src->settings.updateCheck, updates::Channel::Unanswered);
+        QCOMPARE(src->settings.keepBackups, 12);
+        // Choosing Stable.
+        dlg = nullptr;
+        w.showSettings();
+        combo = dlg->findChild<QComboBox *>(QStringLiteral("settings.updateCheck"));
+        QCOMPARE(combo->count(), 4); // still not chosen
+        combo->setCurrentIndex(combo->findData(int(updates::Channel::Stable)));
+        dlg->accept();
+        QCOMPARE(src->settings.updateCheck, updates::Channel::Stable);
+        dlg = nullptr;
+        w.showSettings();
+        combo = dlg->findChild<QComboBox *>(QStringLiteral("settings.updateCheck"));
+        QCOMPARE(combo->count(), 3); // answered: Off, Stable, Beta
+        QCOMPARE(combo->currentText(), QStringLiteral("Stable releases"));
+        dlg->reject();
+        // Nightly (set in the config file) is shown and kept.
+        src->settings.updateCheck = updates::Channel::Nightly;
+        w.reload();
+        dlg = nullptr;
+        w.showSettings();
+        combo = dlg->findChild<QComboBox *>(QStringLiteral("settings.updateCheck"));
+        QCOMPARE(combo->currentText(), QStringLiteral("Nightly (developers)"));
+        dlg->findChild<QSpinBox *>(QStringLiteral("settings.keepBackups"))->setValue(13);
+        dlg->accept();
+        QCOMPARE(src->settings.updateCheck, updates::Channel::Nightly);
+        // Read-only for standard users.
+        MainWindow w2(new FixtureSource(false));
+        connect(&w2, &MainWindow::settingsOpened, this, [&dlg](QDialog *d) { dlg = d; });
+        w2.showSettings();
+        QVERIFY(!dlg->findChild<QComboBox *>(QStringLiteral("settings.updateCheck"))->isEnabled());
+        dlg->reject();
     }
 
     void standardUserSeesSettingsReadOnly()

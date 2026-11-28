@@ -342,6 +342,13 @@ def main():
     res, _ = serial.run(f"write {f}", identity="dana", password=PASSWORDS["dana"])
     check("the next write keeps only the newest 2 backups", res.startswith("RESULT ok") and count_before > 2 and len(backups()) == 2,
           f"{res} before={count_before} after={len(backups())}")
+    # New versions (SPEC §12b): the update-check setting goes through the same action.
+    res, _ = serial.run("settings 2 ntfs beta", identity="dana", password=PASSWORDS["dana"])
+    check("dana turns on the update check for everyone",
+          res.startswith("RESULT ok") and "update-check = beta" in ssh("cat /etc/anchorage/config").stdout, res)
+    res, _ = serial.run("settings 2 ntfs always", identity="dana", password=PASSWORDS["dana"])
+    check("an unknown update-check value is refused",
+          res.startswith("RESULT error") and "update-check = beta" in ssh("cat /etc/anchorage/config").stdout, res)
     serial.logout()
 
     return summary()

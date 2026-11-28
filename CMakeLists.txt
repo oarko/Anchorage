@@ -11,6 +11,7 @@ set(APP_BINARY      "anchorage")
 set(APP_HELPER      "anchorage-helper")
 set(APP_ID          "io.github.oarko.anchorage")
 set(APP_CONFIG_DIR  "/etc/anchorage")
+set(APP_REPOSITORY  "oarko/Anchorage")   # on GitHub: releases and the update check (SPEC §12b)
 # Group names (the setup script will let the admin choose them).
 set(DRIVEADMIN_GROUP "driveadmins" CACHE STRING "Group allowed full fstab management")
 set(NETMOUNT_GROUP   "netmount"    CACHE STRING "Group allowed to mount network shares")
@@ -56,6 +57,8 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)   # used by clang-tidy
 option(ANCHORAGE_WERROR   "Treat compiler warnings as errors" ON)
 option(ANCHORAGE_SANITIZE "Build with AddressSanitizer + UndefinedBehaviorSanitizer" OFF)
 option(ANCHORAGE_E2E      "Build the end-to-end KAuth test client (tests/vm/e2e.sh)" OFF)
+# Distribution packages get updates from the distribution: they can build without the check.
+option(ANCHORAGE_UPDATE_CHECK "Offer to check GitHub for new versions (SPEC §12b)" ON)
 option(ANCHORAGE_FUZZ     "Build libFuzzer targets (requires clang; implies ANCHORAGE_SANITIZE)" OFF)
 if(ANCHORAGE_FUZZ)
     if(NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
@@ -65,7 +68,7 @@ if(ANCHORAGE_FUZZ)
 endif()
 include(AnchorageHardening)
 
-find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS Core Concurrent DBus Widgets Test)
+find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS Core Concurrent DBus Network Widgets Test)
 find_package(KF6 ${KF_MIN_VERSION} REQUIRED COMPONENTS
     CoreAddons
     I18n

@@ -21,4 +21,6 @@ public:
 private:
     QSpinBox *m_keep;
     QComboBox *m_ntfs;
+    QComboBox *m_updates = nullptr; // missing when built without the update check
+    anchorage::updates::Channel m_initialUpdates;
 };

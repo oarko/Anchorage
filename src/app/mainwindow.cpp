@@ -22,6 +22,8 @@
 #include "mounterrors.h"
 #include "options.h"
 #include "tiledelegate.h"
+#include "updatecheck.h"
+#include "config-anchorage.h"
 
 #include <KActionCollection>
 #include <Solid/Block>
@@ -48,6 +50,7 @@
 #include <QSplitter>
 #include <QStackedWidget>
 #include <QStatusBar>
+#include <QToolButton>
 #include <QUrl>
 #include <QVBoxLayout>
 
@@ -173,7 +176,22 @@ MainWindow::MainWindow(DataSource *source, QWidget *parent)
     m_statusLeft = new QLabel(this);
     m_statusRight = new QLabel(this);
     statusBar()->addWidget(m_statusLeft, 1);
+    m_updateNotice = new QToolButton(this);
+    m_updateNotice->setObjectName(QStringLiteral("updateNotice"));
+    m_updateNotice->setAutoRaise(true);
+    m_updateNotice->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    m_updateNotice->setIcon(QIcon::fromTheme(QStringLiteral("system-software-update")));
+    m_updateNotice->setToolTip(i18n("Open the release page on GitHub. Anchorage never downloads or installs anything itself."));
+    m_updateNotice->hide();
+    statusBar()->addPermanentWidget(m_updateNotice);
     statusBar()->addPermanentWidget(m_statusRight);
+    m_updates = new UpdateChecker(m_source, QStringLiteral(ANCHORAGE_VERSION), this);
+    connect(m_updates, &UpdateChecker::availableChanged, this, &MainWindow::updateNotice);
+    connect(m_updateNotice, &QToolButton::clicked, this, [this] {
+        if (m_updates->available()) {
+            QDesktopServices::openUrl(QUrl(m_updates->available()->page));
+        }
+    });
 
     connect(m_places, &PlacesPanel::placeChanged, this, [this](PlacesPanel::Place place) {
         // The Backups page needs the width for its two columns.
@@ -283,6 +301,53 @@ void MainWindow::reload()
 {
     m_snapshot = m_source->load();
     rebuild();
+    m_updates->setChannel(m_snapshot.settings.updateCheck);
+}
+
+void MainWindow::updateNotice()
+{
+    const auto &r = m_updates->available();
+    if (!r) {
+        m_updateNotice->hide();
+        return;
+    }
+    m_updateNotice->setText(m_updates->channel() == updates::Channel::Nightly
+                                ? i18n("New version available: %1 · Nightly (developers)", r->version)
+                                : i18n("New version available: %1", r->version));
+    m_updateNotice->show();
+}
+
+void MainWindow::askAboutUpdates()
+{
+    // Once per run, even if the answer couldn't be saved.
+    if (!ANCHORAGE_UPDATE_CHECK || m_askedAboutUpdates || m_snapshot.settings.updateCheck != updates::Channel::Unanswered || !m_snapshot.me.fullAccess()) {
+        return;
+    }
+    m_askedAboutUpdates = true;
+    const auto answer = KMessageBox::questionTwoActionsCancel(
+        this,
+        i18n("<p>Should Anchorage check GitHub for new versions?</p>"
+             "<p>It looks once a day and only tells you, in the status bar, when there is one. It never downloads or installs anything.</p>"
+             "<p>This applies to everyone on this computer and can be changed later in Settings. Saving the answer asks for your "
+             "password.</p>"),
+        i18n("New Versions"),
+        KGuiItem(i18n("Check for New Versions"), QStringLiteral("system-software-update")),
+        KGuiItem(i18n("Don't Check"), QStringLiteral("dialog-cancel")),
+        KGuiItem(i18n("Ask Me Later")));
+    if (answer == KMessageBox::Cancel) {
+        return;
+    }
+    settings::Settings wanted = m_snapshot.settings;
+    wanted.updateCheck = answer == KMessageBox::PrimaryAction ? updates::defaultChannel(ANCHORAGE_BETA) : updates::Channel::Off;
+    m_source->writeSettings(wanted, this, [this](const client::Reply &reply) {
+        if (reply.ok()) {
+            statusBar()->showMessage(i18n("Saved. You can change this in Settings."), 8000);
+            reload();
+        } else {
+            showHelperError(reply, i18n("The answer was not saved. Anchorage will ask again next time."));
+        }
+        Q_EMIT updatesAnswered(reply.ok());
+    });
 }
 
 void MainWindow::rebuild()

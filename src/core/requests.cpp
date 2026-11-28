@@ -24,6 +24,7 @@ const QString kPass = QStringLiteral("pass");
 const QString kBackup = QStringLiteral("backup");
 const QString kKeepBackups = QStringLiteral("keepBackups");
 const QString kNtfsDriver = QStringLiteral("ntfsDriver");
+const QString kUpdateCheck = QStringLiteral("updateCheck");
 const QString kConfirmSystem = QStringLiteral("confirmSystem");
 const QString kServer = QStringLiteral("server");
 const QString kUser = QStringLiteral("user");
@@ -127,15 +128,24 @@ Result<Restore> decodeRestore(const QVariantMap &args)
 Result<settings::Settings> decodeSettings(const QVariantMap &args)
 {
     using R = Result<settings::Settings>;
-    if (const QString e = checkKeys(args, {kKeepBackups, kNtfsDriver}); !e.isEmpty()) {
+    if (const QString e = checkKeys(args, {kKeepBackups, kNtfsDriver, kUpdateCheck}); !e.isEmpty()) {
         return R::failure(e);
     }
-    if (!is(args[kKeepBackups], QMetaType::Int) || !is(args[kNtfsDriver], QMetaType::QString)) {
+    if (!is(args[kKeepBackups], QMetaType::Int) || !is(args[kNtfsDriver], QMetaType::QString)
+        || !is(args[kUpdateCheck], QMetaType::QString)) {
         return R::failure(QStringLiteral("Request fields have the wrong type."));
     }
     settings::Settings s;
     s.keepBackups = args[kKeepBackups].toInt();
     s.ntfsDriver = args[kNtfsDriver].toString();
+    // Empty = not answered yet (saving other settings keeps it that way).
+    if (const QString word = args[kUpdateCheck].toString(); !word.isEmpty()) {
+        const auto channel = updates::parseChannel(word);
+        if (!channel) {
+            return R::failure(QStringLiteral("The update check must be off, stable, beta or nightly."));
+        }
+        s.updateCheck = *channel;
+    }
     if (const QStringList errors = settings::validate(s); !errors.isEmpty()) {
         return R::failure(errors.join(QLatin1Char(' ')));
     }
@@ -245,7 +255,7 @@ QVariantMap encodeMountPoints(const QStringList &mountPoints)
 
 QVariantMap encodeSettings(const settings::Settings &s)
 {
-    return {{kKeepBackups, s.keepBackups}, {kNtfsDriver, s.ntfsDriver}};
+    return {{kKeepBackups, s.keepBackups}, {kNtfsDriver, s.ntfsDriver}, {kUpdateCheck, updates::channelName(s.updateCheck)}};
 }
 
 QVariantMap encodeWriteFstab(const WriteFstab &r)

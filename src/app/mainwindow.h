@@ -25,6 +25,8 @@ class QAction;
 class QLabel;
 class QLineEdit;
 class QStackedWidget;
+class QToolButton;
+class UpdateChecker;
 struct EditorContext;
 
 // Main window, layout C (Dolphin-like): Places | tiles | info panel. See docs/SPEC.md §15.
@@ -68,6 +70,11 @@ public:
     void showPath(const QString &path); // --show: select what holds the folder; its editor if it's the folder itself
     void setUpDevice(const QString &deviceOrUdi); // --device: /dev/… or a Solid UDI
 
+    // New versions (SPEC §12b). Asked once at start-up, of driveadmins and administrators
+    // only, while nobody has answered yet; the answer applies to everyone.
+    void askAboutUpdates();
+    UpdateChecker *updateChecker() const { return m_updates; }
+
 Q_SIGNALS:
     // An editor dialog was created (tests use this to drive it).
     void editorOpened(QDialog *editor);
@@ -81,6 +88,7 @@ Q_SIGNALS:
     void testMountFinished(int failures);
     void passwordsMoved(int count);
     void connectOpened(QDialog *dialog);
+    void updatesAnswered(bool saved);
 
 protected:
     void closeEvent(QCloseEvent *event) override;
@@ -160,6 +168,10 @@ private:
     QLineEdit *m_search;
     QLabel *m_statusLeft;
     QLabel *m_statusRight;
+    QToolButton *m_updateNotice; // "New version available" in the status bar
+    UpdateChecker *m_updates;
+    bool m_askedAboutUpdates = false;
+    void updateNotice();
     QString m_selectedId;
 
     QAction *m_newAction = nullptr;

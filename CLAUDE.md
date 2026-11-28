@@ -24,8 +24,11 @@ Anything marked **[OPEN]** there is not yet agreed: ask the user, don't assume.
   client-tool install through PackageKit, NFS version choice, mount error explanations.
   Desktop integration (SPEC §12, 2026-11-28): Dolphin "Anchorage" submenu (service menus
   in `src/app/desktop/`), Disks & Devices Solid action, one window (KDBusService; command
-  line in `src/app/launch.*`). Next: "mount on login" for users (KWallet + login agent),
-  then discovery.
+  line in `src/app/launch.*`). New versions (SPEC §12b, 2026-11-28): GitHub releases
+  API checked by the app (`src/core/updates.*` pure logic, `src/app/updatecheck.*`,
+  `DataSource::fetchReleases`), setting `update-check` via `writesettings`; tests
+  `updatestest` and guitest `update*`. Next: "mount on login" for users (KWallet + login
+  agent), then discovery.
   Later: mounting removable drives as the user through UDisks (like Dolphin).
 - Bind entries must carry `x-systemd.requires=<drive>`: `requires-mounts-for` alone binds the
   drive's EMPTY folder from the system disk when the drive has no fstab line (VM, 2026-11-26).
@@ -174,6 +177,9 @@ These come from the user's requirements and apply to every change:
   don't add sudoers rules for test binaries (a rebuildable binary with NOPASSWD = full root).
 - **Drive detection on real file systems**: `tests/vm/drives.sh` (~1 min) creates ext4, btrfs,
   FAT and exFAT disk images in the VM, attaches them as loop devices and checks the scanner.
+- moc misreads `//` inside a raw string literal (`R"(… https://…)"`) as a comment and then
+  finds no Q_OBJECT class (empty .moc, "undefined reference to vtable"): build such JSON
+  in code (`githubRelease()` in the tests).
 - **GUI**: `tests/guitest.cpp` builds the real main window from fixtures; set
   `ANCHORAGE_SCREENSHOTS=<dir>` to save screenshots of each view for review.
   README screenshots: `ANCHORAGE_README_SHOTS=docs/screenshots guitest readmeScreenshots`
