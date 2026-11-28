@@ -308,7 +308,7 @@ Backups and restore (agreed 2026-11-25, implemented):
 - Settings (`/etc/anchorage/config`, `key = value` lines) are **system-wide**, changed in
   Settings > Configure Anchorage by driveadmins/administrators through `writesettings`;
   everyone else sees them read-only. Reading is forgiving (bad values fall back to the
-  defaults), writing is strict.
+  defaults), writing is strict. `update-check` (new versions) is described in §12b.
 - The Backups page lists the versions (newest first, local time) and compares the
   selected one with the file on disk **side by side**: left = now, right = backup.
   - Line only on the left (removed by restoring): red; line only on the right (added
@@ -493,6 +493,52 @@ Agreed 2026-11-26:
   SVG, drawn first by Claude for review; if it isn't right, the user tries Recraft. A
   ship's-side view with the anchor in its hawsepipe may serve as larger artwork (README /
   GitHub banner). Don't copy official US Navy insignia.
+
+## 12b. New versions (agreed 2026-11-28)
+
+User answers 1A 2B 3A 4A 5A 6B, and "off until a driveadmin or administrator has answered".
+
+- **Notify only.** When there is a newer release, the status bar shows "New version
+  available: <version>" (everyone sees it, standard users too). Clicking it opens the
+  release page on GitHub. Anchorage never downloads or installs anything.
+- **Where it looks**: GitHub's releases API,
+  `https://api.github.com/repos/<APP_REPOSITORY>/releases` (JSON, no login; 60 requests an
+  hour per address, so once a day is far below it). Not the HTML releases page (changes
+  without notice) and not a "latest" file in the repository (one more thing to forget at
+  each release). It needs the repository to be **public**. The request carries a generic
+  User-Agent (`Anchorage/<version>`), no cookies, and nothing about the user. The answer
+  is limited to 2 MB; drafts, tags with anything but letters, digits, `.`, `-`, `_`, and
+  releases whose page isn't `https://github.com/<APP_REPOSITORY>/releases/…` are ignored.
+- **Only the app checks; the root helper never touches the network.** The helper only
+  stores the setting (`writesettings`, no new action).
+- **The setting is system-wide** (6B): `update-check = off | stable | beta | nightly` in
+  `/etc/anchorage/config`, changed by driveadmins and administrators (Settings > Configure
+  Anchorage > New versions: Off / Stable releases / Beta and stable releases). A missing
+  key means **not answered yet**: nothing is checked. Saving other settings keeps it
+  unanswered ("Off (not chosen yet)").
+- **First launch** (1A + the follow-up): while it's unanswered, a driveadmin or
+  administrator who opens Anchorage is asked once per run: "Check for New Versions" (saves
+  the build's channel), "Don't Check" (saves `off`), or "Ask Me Later" (saves nothing).
+  Saving asks for their password, and the answer applies to everyone. Standard users are
+  never asked and see the choice read-only in Settings.
+- **Channels** (4A): "yes" means Beta for a beta build and Stable for a release. Stable
+  tells about releases only; Beta about pre-releases and releases (so beta testers hear
+  about the final release too). Versions compare like Debian's: `~`/`-` starts a
+  pre-release, which sorts before the release (`0.9.0~beta2 < 0.9.0-beta3 < 0.9.0~rc1 <
+  0.9.0`); digit runs compare as numbers.
+- **Nightly** (3A): only by editing the config file (`update-check = nightly`), shown as
+  "Nightly (developers)" in Settings and in the notice. It checks every 6 hours. Nightly
+  builds don't exist yet (CI would have to publish them as releases tagged `nightly…`);
+  until then Nightly behaves like Beta, and `nightly…` tags are never offered.
+- **How often** (5A): at start-up if the last check is older than 24 hours (6 for Nightly),
+  then whenever it comes due while Anchorage stays open (looked at hourly, so sleep doesn't
+  delay it). A failed check is retried about an hour later, and logged at INFO only.
+  The time of the last check and what it found are kept per user in
+  `~/.local/state/anchoragestaterc`, so the notice comes back after a restart without
+  asking GitHub again. Changing the channel checks at once.
+- **Build option** `ANCHORAGE_UPDATE_CHECK` (default ON): a distribution that ships
+  Anchorage in its own repositories (updates through Discover/dnf/apt) can build without
+  it; then there is no question, no Settings entry and no check.
 
 ## 13. Repository
 

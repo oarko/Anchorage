@@ -31,6 +31,8 @@ add_library(anchorage_ui STATIC
     sidebyside.h
     tiledelegate.cpp
     tiledelegate.h
+    updatecheck.cpp
+    updatecheck.h
 )
 target_include_directories(anchorage_ui PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(anchorage_ui
@@ -44,8 +46,10 @@ target_link_libraries(anchorage_ui
         KF6::WidgetsAddons
         KF6::ItemViews
         KF6::ColorScheme
+        KF6::ConfigCore
         KF6::Solid
         Qt6::Concurrent
+        Qt6::Network
     PRIVATE
         anchorage_hardening
 )

@@ -22,6 +22,7 @@
 #include <memory>
 
 class QFileSystemWatcher;
+class QNetworkAccessManager;
 class QSocketNotifier;
 class QWidget;
 
@@ -90,6 +91,9 @@ public:
     virtual void userMount(const QString &mountPoint, bool mount, Done done) = 0;
     // findmnt --verify on a proposed file (SPEC §9 "Validate before writing").
     virtual QList<anchorage::verify::Finding> verify(const QByteArray &content) = 0;
+    // GitHub's list of releases (SPEC §12b), the raw JSON. `done` runs once.
+    using ReleasesDone = std::function<void(const anchorage::Result<QByteArray> &)>;
+    virtual void fetchReleases(ReleasesDone done) = 0;
 
 Q_SIGNALS:
     // Something changed (fstab edited, drive plugged in, something mounted).
@@ -122,6 +126,7 @@ public:
     bool canInstall() override;
     void installTool(anchorage::clienttools::Protocol protocol, InstallDone done) override;
     QList<anchorage::verify::Finding> verify(const QByteArray &content) override;
+    void fetchReleases(ReleasesDone done) override;
 
 private:
     void watchFiles();
@@ -129,4 +134,5 @@ private:
     QFileSystemWatcher *m_watcher = nullptr;
     int m_mountInfoFd = -1;
     QSocketNotifier *m_mountNotifier = nullptr;
+    QNetworkAccessManager *m_network = nullptr; // made on the first update check
 };

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "datasource.h"
 
+#include "config-anchorage.h"
+
 #include "fstabservice.h"
 #include "logging.h"
 #include "packagekit.h"
@@ -10,6 +12,10 @@
 #include <Solid/DeviceNotifier>
 
 #include <QFile>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QNetworkRequest>
+#include <QUrl>
 #include <QFileSystemWatcher>
 #include <QFutureWatcher>
 #include <QProcess>
@@ -279,5 +285,41 @@ void SystemDataSource::installTool(clienttools::Protocol protocol, InstallDone d
 {
     packagekit::install(clienttools::packageName(packageManager(), protocol), this, [done = std::move(done)](const packagekit::Result &r) {
         done(r.ok, r.cancelled, r.message);
+    });
+}
+
+void SystemDataSource::fetchReleases(ReleasesDone done)
+{
+    // Only GitHub's public API is asked; the request carries nothing about this computer
+    // or its user beyond what any HTTPS request does (SPEC §12b).
+    if (!m_network) {
+        m_network = new QNetworkAccessManager(this);
+        m_network->setRedirectPolicy(QNetworkRequest::NoLessSafeRedirectPolicy);
+    }
+    QNetworkRequest request(QUrl(QStringLiteral("https://api.github.com/repos/" ANCHORAGE_REPOSITORY "/releases?per_page=30")));
+    request.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral(ANCHORAGE_APP_NAME "/" ANCHORAGE_VERSION));
+    request.setRawHeader("Accept", "application/vnd.github+json");
+    request.setRawHeader("X-GitHub-Api-Version", "2022-11-28");
+    request.setTransferTimeout(30000);
+    // No cookies either way.
+    request.setAttribute(QNetworkRequest::CookieLoadControlAttribute, QNetworkRequest::Manual);
+    request.setAttribute(QNetworkRequest::CookieSaveControlAttribute, QNetworkRequest::Manual);
+    QNetworkReply *reply = m_network->get(request);
+    constexpr qint64 maxSize = qint64(2) * 1024 * 1024; // the real list is a few tens of KB
+    connect(reply, &QNetworkReply::downloadProgress, reply, [reply](qint64 received, qint64) {
+        if (received > maxSize) {
+            reply->abort();
+        }
+    });
+    connect(reply, &QNetworkReply::finished, this, [reply, done = std::move(done)] {
+        reply->deleteLater();
+        const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        if (reply->error() != QNetworkReply::NoError || status != 200) {
+            done(Result<QByteArray>::failure(reply->error() == QNetworkReply::OperationCanceledError
+                                                 ? QStringLiteral("GitHub's reply was too large.")
+                                                 : QStringLiteral("HTTP %1: %2").arg(status).arg(reply->errorString())));
+            return;
+        }
+        done(reply->read(maxSize));
     });
 }

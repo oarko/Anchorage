@@ -106,8 +106,17 @@ the catalogue covers about 390 mount options for 21 file systems, including SMB 
 - The Backups page compares the current file with any backup **side by side**: red for lines a
   restore would remove, green for lines it would bring back, yellow for changed lines with the
   differing characters underlined. Restoring is itself backed up, so it can be undone.
-- System-wide settings (backups to keep, driver suggested for NTFS drives) for driveadmins and
-  administrators.
+- System-wide settings (backups to keep, driver suggested for NTFS drives, new versions) for
+  driveadmins and administrators.
+
+**New versions**
+- Anchorage can check GitHub once a day and show **New version available** in the status bar;
+  click it to open the release page. It only tells you: it never downloads or installs anything.
+- It's off until a driveadmin or administrator answers the question at the first start (or
+  chooses in Settings: Off, Stable releases, or Beta and stable releases). The answer applies to
+  everyone on the computer.
+- The check asks GitHub's public releases list and sends nothing about you or your computer
+  beyond what any web request does (your IP address reaches GitHub).
 
 ## How it keeps the system safe
 
@@ -236,6 +245,9 @@ Thank you for trying it! Use a virtual machine or a spare computer: Anchorage ed
 
 **What to expect**
 - A beta warning at every start (you can turn it off for each version).
+- If you're a driveadmin or administrator, a question at the first start: should Anchorage
+  check GitHub for new versions? "Check for New Versions" means you hear about the next beta
+  in the status bar.
 - A password prompt from your desktop when you save or mount. That is the root helper
   asking polkit; the app itself never runs as root.
 - Nothing is written until you click **Apply**. Before writing, Anchorage checks the new file;

@@ -10,6 +10,7 @@ ecm_add_tests(
     bindtest.cpp
     clienttoolstest.cpp
     secretstest.cpp
+    updatestest.cpp
     LINK_LIBRARIES anchorage_core anchorage_hardening Qt6::Test
 )
 

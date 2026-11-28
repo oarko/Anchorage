@@ -31,6 +31,10 @@ Settings parse(QByteArrayView data)
             if (value == "ntfs3" || value == "ntfs") {
                 s.ntfsDriver = QString::fromLatin1(value);
             }
+        } else if (key == "update-check") {
+            if (const auto c = updates::parseChannel(QString::fromLatin1(value))) {
+                s.updateCheck = *c;
+            }
         }
     }
     return s;
@@ -45,6 +49,11 @@ QStringList validate(const Settings &s)
     if (s.ntfsDriver != QLatin1String("ntfs3") && s.ntfsDriver != QLatin1String("ntfs")) {
         errors.append(QStringLiteral("The NTFS driver must be ntfs3 or ntfs."));
     }
+    // Unanswered is fine: saving the other settings doesn't answer the update question.
+    if (s.updateCheck != updates::Channel::Unanswered && s.updateCheck != updates::Channel::Off && s.updateCheck != updates::Channel::Stable
+        && s.updateCheck != updates::Channel::Beta && s.updateCheck != updates::Channel::Nightly) {
+        errors.append(QStringLiteral("The update check must be off, stable, beta or nightly."));
+    }
     return errors;
 }
 
@@ -57,6 +66,13 @@ QByteArray serialize(const Settings &s)
     out += "keep-backups = " + QByteArray::number(s.keepBackups) + "\n\n";
     out += "# File system suggested for new NTFS entries: ntfs3 (kernel, fast) or ntfs (ntfs-3g).\n";
     out += "ntfs-driver = " + s.ntfsDriver.toLatin1() + "\n";
+    out += "\n# Tell about new versions on GitHub: off, stable, beta, or nightly (for developers).\n";
+    if (s.updateCheck == updates::Channel::Unanswered) {
+        out += "# Not chosen yet: Anchorage asks the next driveadmin or administrator who opens it.\n";
+        out += "# update-check = stable\n";
+    } else {
+        out += "update-check = " + updates::channelName(s.updateCheck).toLatin1() + "\n";
+    }
     return out;
 }
 
