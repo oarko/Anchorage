@@ -466,8 +466,9 @@ Agreed 2026-11-26:
   scenario run there also fails on SELinux denials. The repository goes public once the
   Fedora package passes, together with the release.
 - **Release file names**: GitHub turns `~` into `.` in uploaded names, so release assets use
-  `-` (`anchorage_0.9.0-beta1_amd64.deb`); the build scripts make those copies and
-  `SHA256SUMS`.
+  `-` (`anchorage_0.9.0-beta2_amd64.deb`); the build scripts make those copies, each with
+  its own checksum file `<file>.sha256` (one per package, not one combined list; user's
+  choice, 2026-11-28), checked with `sha256sum -c <file>.sha256`.
 - **Icon**: a fouled anchor in KDE Breeze style (flat, simple shapes, readable at 16 px),
   SVG, drawn first by Claude for review; if it isn't right, the user tries Recraft. A
   ship's-side view with the anchor in its hawsepipe may serve as larger artwork (README /
