@@ -75,6 +75,7 @@ find_package(KF6 ${KF_MIN_VERSION} REQUIRED COMPONENTS
     ItemViews
     ColorScheme
     Solid
+    DBusAddons # one window: KDBusService (SPEC §12)
 )
 # Later phases add: KIO, Wallet, DNSSD, libsmbclient.
 

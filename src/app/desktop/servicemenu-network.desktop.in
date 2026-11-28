@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Service
+Name=@APP_NAME@
+MimeType=inode/directory;
+X-KDE-Protocols=network,remote
+X-KDE-Submenu=@APP_NAME@
+Actions=connect;
+Icon=@APP_ID@
+
+[Desktop Action connect]
+Name=Connect to Server…
+Icon=network-connect
+Exec=@APP_BINARY@ --connect %u

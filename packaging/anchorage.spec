@@ -32,6 +32,7 @@ BuildRequires:  cmake(KF6I18n)
 BuildRequires:  cmake(KF6XmlGui)
 BuildRequires:  cmake(KF6WidgetsAddons)
 BuildRequires:  cmake(KF6Auth)
+BuildRequires:  cmake(KF6DBusAddons)
 BuildRequires:  cmake(KF6ItemViews)
 BuildRequires:  cmake(KF6ColorScheme)
 BuildRequires:  cmake(KF6Solid)
@@ -99,6 +100,10 @@ fi
 %{_bindir}/anchorage
 %{_kf6_libexecdir}/kauth/anchorage-helper
 %{_datadir}/applications/%{app_id}.desktop
+%{_datadir}/kio/servicemenus/anchorage-folders.desktop
+%{_datadir}/kio/servicemenus/anchorage-network.desktop
+%{_datadir}/kio/servicemenus/anchorage-shares.desktop
+%{_datadir}/solid/actions/anchorage-setup.desktop
 %{_datadir}/icons/hicolor/scalable/apps/%{app_id}.svg
 %{_datadir}/dbus-1/system-services/%{app_id}.service
 %{_datadir}/dbus-1/system.d/%{app_id}.conf

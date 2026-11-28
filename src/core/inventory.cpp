@@ -285,4 +285,34 @@ QString formatSize(qint64 bytes)
     return QStringLiteral("%1 %2").arg(value, 0, 'f', decimals).arg(QLatin1String(units.at(static_cast<std::size_t>(unit))));
 }
 
+
+qsizetype itemHolding(const QList<Item> &items, const QString &path, bool *exact)
+{
+    QString p = path;
+    while (p.size() > 1 && p.endsWith(QLatin1Char('/'))) {
+        p.chop(1);
+    }
+    qsizetype best = -1;
+    qsizetype bestLength = -1;
+    bool bestExact = false;
+    for (qsizetype i = 0; i < items.size(); ++i) {
+        const Item &it = items.at(i);
+        const QString folder = it.mounted && !it.mountedAt.isEmpty() ? it.mountedAt : it.mountPoint;
+        if (!folder.startsWith(QLatin1Char('/'))) {
+            continue; // swap, "none"
+        }
+        const bool same = p == folder;
+        const bool inside = same || folder == QLatin1String("/") || p.startsWith(folder + QLatin1Char('/'));
+        if (inside && folder.size() > bestLength) {
+            best = i;
+            bestLength = folder.size();
+            bestExact = same;
+        }
+    }
+    if (exact) {
+        *exact = bestExact;
+    }
+    return best;
+}
+
 } // namespace anchorage::inventory

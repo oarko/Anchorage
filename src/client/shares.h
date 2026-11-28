@@ -7,6 +7,8 @@
 #include <QList>
 #include <QString>
 
+#include <optional>
+
 // Listing the shares of an SMB or NFS server (SPEC §11). Runs as the person using the app,
 // never as root: libsmbclient for SMB, /usr/sbin/showmount for NFS. Both block, so the GUI
 // calls them from a worker thread.
@@ -59,5 +61,24 @@ QList<int> nfsVersions(const QString &host);
 
 // The fstab device field: "//host/share" or "host:/export".
 QString deviceFor(const QString &host, Protocol protocol, const Share &share);
+
+// What Dolphin's "Anchorage" menu was used on (SPEC §12): smb://[user@]host[/share[/sub/dirs]]
+// or nfs://host[/path]. Dolphin's Network view wraps them (network:/smb-share://…), which is
+// unwrapped. The path is percent-decoded; it refuses control characters, '#', ',', "." and
+// ".." segments and backslashes, like everything that can end up in fstab.
+struct ShareUrl {
+    Address address;
+    QString user; // from smb://user@host, else empty
+    QString path; // SMB: "share/sub/dirs"; NFS: "/export/sub"; empty: just the server
+};
+Result<ShareUrl> parseShareUrl(const QString &url);
+
+// The listed share that holds `path` (SMB: the first folder, case-insensitive; NFS: the
+// longest export containing it), and the rest below it ("" or "/Films/2024").
+struct ShareMatch {
+    Share share;
+    QString subpath;
+};
+std::optional<ShareMatch> matchShare(Protocol protocol, const QString &path, const QList<Share> &listed);
 
 } // namespace anchorage::shares

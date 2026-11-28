@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Service
+Name=@APP_NAME@
+MimeType=inode/directory;
+X-KDE-Protocols=file
+X-KDE-Submenu=@APP_NAME@
+Actions=show;
+Icon=@APP_ID@
+
+[Desktop Action show]
+Name=Show in @APP_NAME@
+Icon=@APP_ID@
+Exec=@APP_BINARY@ --show %f

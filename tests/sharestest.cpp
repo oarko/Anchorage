@@ -76,6 +76,56 @@ private Q_SLOTS:
         }
     }
 
+    // What Dolphin's "Anchorage" menu passes (SPEC §12).
+    void parsesShareUrls()
+    {
+        auto u = parseShareUrl(QStringLiteral("smb://alex@nas.local/Media/Films%202024/"));
+        QVERIFY(u.ok());
+        QCOMPARE(u->address.host, QStringLiteral("nas.local"));
+        QCOMPARE(u->address.protocol, Protocol::Smb);
+        QCOMPARE(u->user, QStringLiteral("alex"));
+        QCOMPARE(u->path, QStringLiteral("Media/Films 2024"));
+        u = parseShareUrl(QStringLiteral("nfs://192.168.1.20/export/photos/2024"));
+        QVERIFY(u.ok());
+        QCOMPARE(u->address.protocol, Protocol::Nfs);
+        QCOMPARE(u->path, QStringLiteral("/export/photos/2024"));
+        u = parseShareUrl(QStringLiteral("smb://nas.local/"));
+        QVERIFY(u.ok());
+        QVERIFY(u->path.isEmpty());
+        u = parseShareUrl(QStringLiteral("smb://[fd00::20]/Media"));
+        QVERIFY(u.ok());
+        QCOMPARE(u->address.host, QStringLiteral("[fd00::20]"));
+        u = parseShareUrl(QStringLiteral("network:/smb-share://nas.local/Media"));
+        QVERIFY(u.ok());
+        QCOMPARE(u->path, QStringLiteral("Media"));
+        for (const char *bad : {"file:///home", "smb://", "smb://nas/a%0Ab", "smb://nas/a,b", "smb://nas/a%23b", "smb://nas/../etc",
+                                "smb://nas/a/./b", "smb://-oProxy/x", "smb://nas/a%5Cb", "remote:/"}) {
+            QVERIFY2(!parseShareUrl(QString::fromLatin1(bad)).ok(), bad);
+        }
+    }
+
+    void matchesTheShareHoldingAPath()
+    {
+        const QList<Share> smb = {{QStringLiteral("Media"), QString()}, {QStringLiteral("Photos"), QString()}};
+        auto m = matchShare(Protocol::Smb, QStringLiteral("media/Films/2024"), smb);
+        QVERIFY(m);
+        QCOMPARE(m->share.name, QStringLiteral("Media"));
+        QCOMPARE(m->subpath, QStringLiteral("/Films/2024"));
+        m = matchShare(Protocol::Smb, QStringLiteral("Photos"), smb);
+        QVERIFY(m && m->subpath.isEmpty());
+        QVERIFY(!matchShare(Protocol::Smb, QStringLiteral("Backups"), smb));
+        const QList<Share> nfs = {{QStringLiteral("/export"), QString()}, {QStringLiteral("/export/photos"), QString()}, {QStringLiteral("/srv"), QString()}};
+        m = matchShare(Protocol::Nfs, QStringLiteral("/export/photos/2024"), nfs);
+        QVERIFY(m);
+        QCOMPARE(m->share.name, QStringLiteral("/export/photos")); // the longest export wins
+        QCOMPARE(m->subpath, QStringLiteral("/2024"));
+        m = matchShare(Protocol::Nfs, QStringLiteral("/export/photosX"), nfs);
+        QVERIFY(m);
+        QCOMPARE(m->share.name, QStringLiteral("/export")); // not /export/photos: whole folder names only
+        QCOMPARE(m->subpath, QStringLiteral("/photosX"));
+        QVERIFY(!matchShare(Protocol::Nfs, QStringLiteral("/home"), nfs));
+    }
+
     void parsesShowmount()
     {
         const auto s = parseShowmount("/mnt/NAS_Pool/TVshows              *\n/srv/with space  10.0.0.0/24\nclnt_create: RPC: timed out\n");

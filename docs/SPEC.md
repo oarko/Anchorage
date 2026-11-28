@@ -410,13 +410,33 @@ Agreed 2026-11-26:
 
 ## 12. Desktop integration
 
-- **Dolphin service menus** (`.desktop` files in `kio/servicemenus`):
-  - On `smb://` / `nfs://` share folders: "Mount on login…", "Add to fstab…"
-  - On mounted drive folders: "Mount on login", "Add to fstab…"
-  - On empty space in Network view: "Connect network share…"
-  - Each opens the app's dialog pre-filled.
-- **Limitation**: Dolphin's sidebar Devices section can't have custom menu items.
-  Drive actions are offered instead via a **Plasma Disks & Devices (Solid) action**.
+- **Dolphin service menus** (`.desktop` files in `kio/servicemenus`), all in an
+  **"Anchorage" submenu** (agreed 2026-11-28: 1B 2B 3A 4A 5A):
+  - On `smb://` and `nfs://` folders: **Add to fstab…** and **Mount At…**. Both open
+    Connect to Server filled in (server, user name from the URL if any), list the server
+    and pick the share; the matching button is the default, and the person types the
+    password there (Dolphin's saved password can't be read). What was clicked is what is
+    mounted, subfolder included (`smb://nas/Media/Films` → `//nas/Media/Films`; for NFS the
+    longest export that contains the path, plus the rest).
+  - On empty space in Dolphin's Network view: **Connect to Server…** (Dolphin's Network view
+    already finds SMB servers, which stands in for discovery for now).
+  - On local folders: **Show in Anchorage**: the window opens with the drive or share that
+    holds the folder selected; on a mount point itself, its editor opens.
+  - "Mount on login…" comes with that feature.
+- **Disks & Devices (Solid) action** (Dolphin's sidebar Devices section can't have custom
+  menu items): **Set up in Anchorage…** on every file system volume; opens its fstab entry if
+  it has one, otherwise a new entry filled in with the drive. Solid's predicates can't tell a
+  system drive apart (checked 2026-11-28), so the app does: a system drive is only selected
+  (administrators) or explained (everyone else), never opened in the editor.
+- Servers in Dolphin's Network view have `network:/…` addresses; there the submenu offers
+  **Connect to Server…**, which opens with that server listed (Add to fstab… / Mount At…
+  appear once inside an `smb://` or `nfs://` folder).
+- **One window** (KDBusService Unique, KF6DBusAddons): a menu item while Anchorage is open
+  raises that window and opens the dialog there, so pending changes never split between
+  windows. Command line (what the menus run): `anchorage --add-share <url>`,
+  `--mount-share <url>`, `--connect [url]`, `--show <path>`, `--device <udi or /dev/…>`.
+  The arguments only pre-fill dialogs; everything is validated as if typed, and the helper
+  is unchanged.
 - **Login autostart**: a small user agent that mounts the user's network login mounts
   via the helper (`mount.usershare`), using KWallet credentials.
 

@@ -5,6 +5,7 @@
 
 #include <QProcess>
 #include <QRegularExpression>
+#include <QUrl>
 
 #include <libsmbclient.h>
 
@@ -240,6 +241,79 @@ QList<int> nfsVersions(const QString &host)
     const QList<int> versions = parseRpcinfo(p.readAllStandardOutput());
     qCInfo(logging::network).noquote() << host << "offers NFS versions" << versions;
     return versions;
+}
+
+Result<ShareUrl> parseShareUrl(const QString &text)
+{
+    using R = Result<ShareUrl>;
+    QString t = text.trimmed();
+    // Dolphin's Network view: network:/smb-share://host/ or network:/nfs-share://… style.
+    static const QRegularExpression wrapped(QStringLiteral("^network:/+[a-z]+-[a-z]+:(//.*)$"), QRegularExpression::CaseInsensitiveOption);
+    if (const auto m = wrapped.match(t); m.hasMatch()) {
+        const QString scheme = t.contains(QLatin1String("nfs"), Qt::CaseInsensitive) ? QStringLiteral("nfs:") : QStringLiteral("smb:");
+        t = scheme + m.captured(1);
+    }
+    const QUrl url(t, QUrl::StrictMode);
+    const QString scheme = url.scheme().toLower();
+    if (!url.isValid() || (scheme != QLatin1String("smb") && scheme != QLatin1String("nfs")) || url.host().isEmpty()) {
+        return R::failure(QStringLiteral("Not an SMB or NFS address."));
+    }
+    ShareUrl s;
+    s.address.host = url.host();
+    if (s.address.host.contains(QLatin1Char(':'))) {
+        s.address.host = QLatin1Char('[') + s.address.host + QLatin1Char(']'); // IPv6
+    }
+    if (!validHost(s.address.host)) {
+        return R::failure(QStringLiteral("Not a server name."));
+    }
+    s.address.protocol = scheme == QLatin1String("nfs") ? Protocol::Nfs : Protocol::Smb;
+    s.address.protocolGiven = true;
+    s.user = url.userName(QUrl::FullyDecoded);
+    const QString path = url.path(QUrl::FullyDecoded);
+    const QString checked = path + s.user;
+    for (const QChar c : checked) {
+        if (c.category() == QChar::Other_Control || c == QLatin1Char('#') || c == QLatin1Char(',') || c == QLatin1Char('\\')) {
+            return R::failure(QStringLiteral("The address contains characters that can't be used in /etc/fstab."));
+        }
+    }
+    QStringList parts;
+    for (const QString &p : path.split(QLatin1Char('/'), Qt::SkipEmptyParts)) {
+        if (p == QLatin1String(".") || p == QLatin1String("..")) {
+            return R::failure(QStringLiteral("The address contains \".\" or \"..\"."));
+        }
+        parts.append(p);
+    }
+    s.path = parts.join(QLatin1Char('/'));
+    if (s.address.protocol == Protocol::Nfs && !s.path.isEmpty()) {
+        s.path.prepend(QLatin1Char('/'));
+    }
+    return s;
+}
+
+std::optional<ShareMatch> matchShare(Protocol protocol, const QString &path, const QList<Share> &listed)
+{
+    std::optional<ShareMatch> best;
+    if (protocol == Protocol::Smb) {
+        const QString first = path.section(QLatin1Char('/'), 0, 0);
+        for (const Share &s : listed) {
+            if (!first.isEmpty() && s.name.compare(first, Qt::CaseInsensitive) == 0) {
+                const QString rest = path.section(QLatin1Char('/'), 1);
+                return ShareMatch{s, rest.isEmpty() ? QString() : QLatin1Char('/') + rest};
+            }
+        }
+        return best;
+    }
+    for (const Share &s : listed) {
+        QString e = s.name;
+        while (e.size() > 1 && e.endsWith(QLatin1Char('/'))) {
+            e.chop(1);
+        }
+        const bool inside = path == e || e == QLatin1String("/") || path.startsWith(e + QLatin1Char('/'));
+        if (inside && (!best || e.size() > best->share.name.size())) {
+            best = ShareMatch{s, e == QLatin1String("/") ? (path == e ? QString() : path) : path.mid(e.size())};
+        }
+    }
+    return best;
 }
 
 QString deviceFor(const QString &host, Protocol protocol, const Share &share)
