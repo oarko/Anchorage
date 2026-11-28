@@ -58,6 +58,12 @@ bool specMatches(const QString &spec, const drives::Volume &volume);
 
 QList<Item> build(const fstab::File &fstab, const QList<drives::Volume> &volumes, const QList<mounts::Mount> &mounts);
 
+// Dolphin's "Show in Anchorage" (SPEC §12): the index of the item whose folder holds `path`
+// (where it is mounted now, else its fstab mount point; the longest match wins), or -1.
+// `exact` says whether `path` is that folder itself. Binds count: a folder shown through a
+// bind belongs to the bind.
+qsizetype itemHolding(const QList<Item> &items, const QString &path, bool *exact = nullptr);
+
 // "1.8 TB", "512 MB" (decimal units, like disk vendors and Dolphin's default).
 QString formatSize(qint64 bytes);
 

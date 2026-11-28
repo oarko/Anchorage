@@ -18,6 +18,8 @@
 #include <QTreeWidget>
 #include <QVBoxLayout>
 
+#include <algorithm>
+
 using namespace anchorage;
 
 namespace
@@ -137,6 +139,7 @@ void ConnectDialog::list()
         mode = address->protocol == shares::Protocol::Smb ? 1 : 2;
     }
     m_host = address->host;
+    m_presetItem = nullptr;
     m_shares->clear();
     m_listButton->setEnabled(false);
     m_status->setText(i18n("Asking %1…", m_host));
@@ -179,9 +182,71 @@ void ConnectDialog::list()
         }
         m_shares->expandAll();
         m_status->setText(notes.isEmpty() ? i18n("Choose a share.") : notes.join(QLatin1Char('\n')));
+        selectWanted(notes);
         updateButtons();
         Q_EMIT listed();
     });
+}
+
+void ConnectDialog::preset(const shares::ShareUrl &url, Goal goal)
+{
+    const bool smb = url.address.protocol == shares::Protocol::Smb;
+    m_address->setText((smb ? QStringLiteral("smb://") : QStringLiteral("nfs://")) + url.address.host);
+    m_protocol->setCurrentIndex(m_protocol->findData(smb ? 1 : 2));
+    if (!url.user.isEmpty()) {
+        m_user->setText(url.user);
+    }
+    m_wantPath = url.path;
+    m_wantProtocol = url.address.protocol;
+    m_goal = goal;
+    QPushButton *main = goal == Goal::MountAt && m_canMountAt ? m_mountAt : goal == Goal::None ? nullptr : m_add;
+    if (main) {
+        m_listButton->setDefault(false);
+        main->setDefault(true);
+    }
+    list();
+}
+
+void ConnectDialog::selectWanted(const QStringList &notes)
+{
+    if (m_wantPath.isEmpty()) {
+        return;
+    }
+    const int cats = m_shares->topLevelItemCount();
+    QList<shares::Share> listed;
+    QList<QTreeWidgetItem *> items;
+    for (int i = 0; i < cats; ++i) {
+        QTreeWidgetItem *cat = m_shares->topLevelItem(i);
+        for (int j = 0; cat && j < cat->childCount(); ++j) {
+            QTreeWidgetItem *it = cat->child(j);
+            if (it && shares::Protocol(it->data(0, ProtocolRole).toInt()) == m_wantProtocol) {
+                listed.append({it->text(0), it->text(1)});
+                items.append(it);
+            }
+        }
+    }
+    if (listed.isEmpty()) {
+        return; // e.g. a login is needed first: the next listing tries again
+    }
+    const auto match = shares::matchShare(m_wantProtocol, m_wantPath, listed);
+    if (!match) {
+        m_status->setText(i18n("%1 isn't among the shares listed. Choose a share.", m_wantPath));
+        return;
+    }
+    const auto at = std::find_if(listed.cbegin(), listed.cend(), [&match](const shares::Share &s) {
+        return s.name == match->share.name;
+    });
+    m_presetItem = items.at(at - listed.cbegin());
+    m_subpath = match->subpath;
+    m_shares->setCurrentItem(m_presetItem);
+    QStringList text = notes;
+    text.prepend(m_subpath.isEmpty() ? i18n("Selected %1.", match->share.name)
+                                     : i18n("Selected %1; only its folder %2 will be mounted.", match->share.name, m_subpath.mid(1)));
+    if (m_goal == Goal::MountAt && !m_canMountAt) {
+        text.append(i18n("Mount At… needs an administrator or a member of driveadmins; you can add it to fstab instead."));
+    }
+    m_status->setText(text.join(QLatin1Char('\n')));
+    m_wantPath.clear(); // done: later listings don't jump back
 }
 
 std::optional<ConnectDialog::Choice> ConnectDialog::current() const
@@ -194,9 +259,11 @@ std::optional<ConnectDialog::Choice> ConnectDialog::current() const
     const shares::Share share{it->text(0), QString()};
     Choice c;
     c.entry.spec = shares::deviceFor(m_host, protocol, share);
+    const QString sub = it == m_presetItem ? m_subpath : QString(); // only the folder that was clicked in Dolphin
+    c.entry.spec += sub;
     // NFS: "nfs" lets client and server agree on the newest version (SPEC §11).
     c.entry.type = protocol == shares::Protocol::Smb ? QStringLiteral("cifs") : QStringLiteral("nfs");
-    c.entry.mountPoint = QStringLiteral("/mnt/") + locations::folderName(share.name.section(QLatin1Char('/'), -1));
+    c.entry.mountPoint = QStringLiteral("/mnt/") + locations::folderName((sub.isEmpty() ? share.name : sub).section(QLatin1Char('/'), -1));
     c.entry.options = access::apply({}, access::defaultsFor(c.entry.type), c.entry.type);
     if (protocol == shares::Protocol::Smb) {
         c.guest = m_guest->isChecked();

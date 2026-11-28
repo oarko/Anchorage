@@ -7,6 +7,8 @@
 #include "fstabservice.h"
 #include "shares.h"
 
+#include "connectdialog.h"
+
 #include <KXmlGuiWindow>
 
 #include <optional>
@@ -60,6 +62,12 @@ public:
     void movePasswords(); // typed-in SMB passwords -> root-only saved logins (SPEC §11)
     void connectToServer();
 
+    // Desktop integration (SPEC §12): what Dolphin's "Anchorage" menu and the Disks & Devices
+    // action ask for, through the command line or a second launch (KDBusService).
+    void openShareUrl(const QString &url, ConnectDialog::Goal goal); // --add-share, --mount-share, --connect
+    void showPath(const QString &path); // --show: select what holds the folder; its editor if it's the folder itself
+    void setUpDevice(const QString &deviceOrUdi); // --device: /dev/… or a Solid UDI
+
 Q_SIGNALS:
     // An editor dialog was created (tests use this to drive it).
     void editorOpened(QDialog *editor);
@@ -91,6 +99,7 @@ private:
     EditorContext editorContext(int editedLine) const;
     void editItem(const anchorage::inventory::Item &item);
     bool canEdit(const anchorage::inventory::Item &item, QString *why = nullptr) const;
+    void selectItem(const QString &id); // switches to All Mounts, clears the search
     // Shared by Apply and Restore: checks `proposed` against the caller's rights and asks
     // for the typed confirmation for protected locations. Returns false if not allowed or
     // cancelled; `confirm` says whether the confirmation was given.

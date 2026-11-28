@@ -89,6 +89,18 @@ the catalogue covers about 390 mount options for 21 file systems, including SMB 
 - Mount errors are explained in plain language (NFS version not offered, access refused,
   wrong SMB login).
 
+**In Dolphin and the Disks & Devices popup**
+- Right-click an `smb://` or `nfs://` folder → **Anchorage → Add to fstab…** or **Mount At…**:
+  Connect to Server opens with that share (or just that folder of it) chosen; you type the
+  password and click. Dolphin's Network view finds servers for you: right-click one →
+  **Anchorage → Connect to Server…**.
+- Right-click any local folder → **Anchorage → Show in Anchorage** shows the drive or share it
+  is on (or opens its settings, on the folder where it is mounted).
+- **Set up in Anchorage…** in the Disks & Devices popup opens a drive's settings.
+- Only one Anchorage window: these open in the window you already have.
+- With many right-click add-ons installed, Dolphin groups them, so the submenu is at
+  **Actions → Anchorage**.
+
 **Backups and settings**
 - A backup is made before every change (the newest 10 are kept; adjustable from 1 to 100).
 - The Backups page compares the current file with any backup **side by side**: red for lines a
@@ -127,12 +139,11 @@ Done for the beta: everything under [What works today](#what-works-today), and p
 Kubuntu 26.04 and Fedora 45/44. Next, roughly in this order:
 
 1. **"Mount on login"** for ordinary users (passwords in KWallet), and per-drive "allow users
-   to mount without a password".
-2. **Finding servers** on the network (mDNS, WS-Discovery), so you don't have to know the
-   server's name.
+   to mount without a password" (then also in Dolphin's Anchorage menu).
+2. **Finding servers** inside Anchorage too (mDNS, WS-Discovery); for now, Dolphin's Network
+   view does that.
 3. Mounting new "Also show it at…" places right after Apply.
-4. **Desktop integration**: Dolphin right-click menus and a Disks & Devices action.
-5. Later: sharing folders over SMB and NFS, and mounting removable drives as the user
+4. Later: sharing folders over SMB and NFS, and mounting removable drives as the user
    through UDisks.
 
 The full design, including every agreed decision, is in [`docs/SPEC.md`](docs/SPEC.md).
@@ -184,7 +195,7 @@ On Fedora (`sudo dnf remove anchorage`), the package can't ask, so it always kee
 ```sh
 sudo apt install build-essential cmake ninja-build extra-cmake-modules qt6-base-dev qt6-tools-dev \
   libkf6coreaddons-dev libkf6i18n-dev libkf6xmlgui-dev libkf6widgetsaddons-dev libkf6auth-dev \
-  libkf6itemviews-dev libkf6colorscheme-dev libkf6solid-dev pkg-config libsmbclient-dev
+  libkf6itemviews-dev libkf6colorscheme-dev libkf6solid-dev libkf6dbusaddons-dev pkg-config libsmbclient-dev
 ```
 
 ```sh
@@ -218,6 +229,8 @@ Thank you for trying it! Use a virtual machine or a spare computer: Anchorage ed
 - **Connect to Server…** with your NAS or another computer's shared folders (SMB or NFS),
   save the login and add the share. Then restart and check it came back.
 - Show a drive (or one folder on it) at a second place with **Also show it at…**.
+- In Dolphin, right-click a share (Network view or `smb://…`) and a local folder, and try the
+  **Anchorage** submenu; and **Set up in Anchorage…** in the Disks & Devices popup.
 - Change something, look at the Backups page, and restore an older version.
 - Log in as an ordinary user and see what they can and can't do.
 
@@ -231,8 +244,9 @@ Thank you for trying it! Use a virtual machine or a spare computer: Anchorage ed
 - A saved login belongs to one server *name*: a password saved for `192.168.1.20` isn't used
   for `nas.local`, even if they are the same computer. If an entry says its login isn't saved
   yet, edit it and type the password.
-- Not there yet: finding servers on the network by itself, mounting shares at login with a
-  password from KWallet, and Dolphin menus (see [Roadmap](#roadmap)).
+- Not there yet: finding servers inside Anchorage (use Dolphin's Network view and its
+  Anchorage menu), and mounting shares at login with a password from KWallet (see
+  [Roadmap](#roadmap)).
 
 **If something goes wrong**
 - Use **Undo** after a failed test mount, or restore a backup from the Backups page.

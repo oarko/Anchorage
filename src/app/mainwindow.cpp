@@ -8,6 +8,7 @@
 #include "infopanel.h"
 #include "inventorymodel.h"
 #include "linediff.h"
+#include "logging.h"
 #include "mountpolicy.h"
 #include "placespanel.h"
 #include "settingsdialog.h"
@@ -23,6 +24,8 @@
 #include "tiledelegate.h"
 
 #include <KActionCollection>
+#include <Solid/Block>
+#include <Solid/Device>
 #include <KCategorizedView>
 #include <KCategoryDrawer>
 #include <KLocalizedString>
@@ -35,6 +38,8 @@
 #include <QClipboard>
 #include <QCloseEvent>
 #include <QDesktopServices>
+#include <QDir>
+#include <QFileInfo>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
@@ -461,8 +466,10 @@ void MainWindow::updateSelection()
     updateActions();
 }
 
-bool MainWindow::canEdit(const inventory::Item &item, QString *why) const
+bool MainWindow::canEdit(const inventory::Item &item, QString *whyOut) const
 {
+    QString ignored;
+    QString *why = whyOut ? whyOut : &ignored; // callers that only want yes/no pass nullptr
     if (!m_snapshot.fstabError.isEmpty()) {
         *why = i18n("/etc/fstab could not be read, so it can't be changed.");
         return false;
@@ -1495,6 +1502,21 @@ void MainWindow::writePendingLogins(const std::function<void(bool ok)> &then)
 
 void MainWindow::connectToServer()
 {
+    openShareUrl(QString(), ConnectDialog::Goal::None);
+}
+
+void MainWindow::openShareUrl(const QString &url, ConnectDialog::Goal goal)
+{
+    std::optional<shares::ShareUrl> preset;
+    if (!url.isEmpty()) {
+        const auto parsed = shares::parseShareUrl(url);
+        if (!parsed) {
+            // Not a share (e.g. Dolphin's Network view itself): just open Connect to Server.
+            qCInfo(logging::network).noquote() << "Connect to Server without an address:" << parsed.error();
+        } else {
+            preset = *parsed;
+        }
+    }
     auto *dlg = new ConnectDialog(m_source, m_snapshot.me.fullAccess(), this);
     dlg->setAttribute(Qt::WA_DeleteOnClose);
     dlg->onAddToFstab = [this](const ConnectDialog::Choice &c) {
@@ -1505,6 +1527,66 @@ void MainWindow::connectToServer()
     };
     Q_EMIT connectOpened(dlg);
     dlg->open();
+    if (preset) {
+        dlg->preset(*preset, goal);
+    }
+}
+
+void MainWindow::selectItem(const QString &id)
+{
+    m_search->clear();
+    m_places->select(PlacesPanel::Place::All);
+    QCoreApplication::processEvents();
+    const QModelIndex index = m_filter->mapFromSource(m_model->indexOf(id));
+    if (index.isValid()) {
+        m_tiles->setCurrentIndex(index);
+        m_tiles->scrollTo(index);
+    }
+    updateSelection();
+}
+
+void MainWindow::showPath(const QString &path)
+{
+    const QFileInfo info(path);
+    const QString real = info.exists() ? info.canonicalFilePath() : QDir::cleanPath(path);
+    bool exact = false;
+    const qsizetype i = inventory::itemHolding(m_model->items(), real, &exact);
+    if (i < 0) {
+        statusBar()->showMessage(i18n("%1 isn't on a drive or share that Anchorage shows.", real), 10000);
+        return;
+    }
+    const inventory::Item &item = m_model->items().at(i);
+    if (item.system && !m_snapshot.me.fullAccess()) {
+        statusBar()->showMessage(i18n("%1 is on the system drive, which only administrators see here.", real), 10000);
+        return;
+    }
+    selectItem(item.id);
+    if (exact && selectedItem() && canEdit(*selectedItem(), nullptr)) {
+        editSelected();
+    }
+}
+
+void MainWindow::setUpDevice(const QString &deviceOrUdi)
+{
+    QString device = deviceOrUdi;
+    if (!device.startsWith(QLatin1String("/dev/"))) {
+        const Solid::Device d(deviceOrUdi);
+        const auto *block = d.as<Solid::Block>();
+        device = block ? block->device() : QString();
+    }
+    for (const inventory::Item &it : m_model->items()) {
+        if (it.volume && !device.isEmpty() && it.volume->path == device) {
+            if (it.system && !m_snapshot.me.fullAccess()) {
+                break;
+            }
+            selectItem(it.id);
+            if (!it.system && selectedItem() && canEdit(*selectedItem(), nullptr)) {
+                editSelected();
+            }
+            return;
+        }
+    }
+    statusBar()->showMessage(i18n("Anchorage can't find the drive %1.", device.isEmpty() ? deviceOrUdi : device), 10000);
 }
 
 void MainWindow::openShareEditor(const fstab::Entry &entry, const std::optional<shares::Login> &login, bool guest, const QList<int> &nfsVersions)

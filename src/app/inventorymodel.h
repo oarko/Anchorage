@@ -25,6 +25,7 @@ public:
 
     void setItems(const QList<anchorage::inventory::Item> &items);
     const anchorage::inventory::Item *item(const QModelIndex &index) const;
+    const QList<anchorage::inventory::Item> &items() const { return m_items; }
     QModelIndex indexOf(const QString &id) const;
 
     int rowCount(const QModelIndex &parent = {}) const override;

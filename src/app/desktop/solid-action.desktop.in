@@ -1,0 +1,10 @@
+[Desktop Entry]
+X-KDE-Solid-Predicate=[ StorageVolume.ignored == false AND StorageVolume.usage == 'FileSystem' ]
+Type=Service
+Name=@APP_NAME@
+Actions=setup;
+
+[Desktop Action setup]
+Name=Set up in @APP_NAME@…
+Icon=@APP_ID@
+Exec=@APP_BINARY@ --device %i

@@ -1,0 +1,18 @@
+[Desktop Entry]
+Type=Service
+Name=@APP_NAME@
+MimeType=inode/directory;
+X-KDE-Protocols=smb,nfs
+X-KDE-Submenu=@APP_NAME@
+Actions=addShare;mountShare;
+Icon=@APP_ID@
+
+[Desktop Action addShare]
+Name=Add to fstab…
+Icon=list-add
+Exec=@APP_BINARY@ --add-share %u
+
+[Desktop Action mountShare]
+Name=Mount At…
+Icon=media-mount
+Exec=@APP_BINARY@ --mount-share %u

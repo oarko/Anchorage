@@ -97,6 +97,32 @@ private Q_SLOTS:
     }
 
     // ---- mountinfo ----
+    // Dolphin's "Show in Anchorage" (SPEC §12).
+    void findsTheItemHoldingAFolder()
+    {
+        QList<Item> items(5);
+        items[0].mountPoint = QStringLiteral("/");
+        items[0].mounted = true;
+        items[0].mountedAt = QStringLiteral("/");
+        items[1].mountPoint = QStringLiteral("/mnt/games"); // in fstab, mounted elsewhere now
+        items[1].mounted = true;
+        items[1].mountedAt = QStringLiteral("/run/media/alex/Games");
+        items[2].mountPoint = QStringLiteral("/home/alex/Library"); // a bind, not mounted
+        items[3].mountPoint = QStringLiteral("none"); // swap
+        items[4].mountPoint = QStringLiteral("/mnt/games2");
+        bool exact = true;
+        QCOMPARE(itemHolding(items, QStringLiteral("/run/media/alex/Games/Steam"), &exact), 1);
+        QVERIFY(!exact);
+        QCOMPARE(itemHolding(items, QStringLiteral("/run/media/alex/Games/"), &exact), 1);
+        QVERIFY(exact);
+        QCOMPARE(itemHolding(items, QStringLiteral("/home/alex/Library/x"), &exact), 2);
+        QCOMPARE(itemHolding(items, QStringLiteral("/mnt/games2"), &exact), 4); // not /mnt/games
+        QVERIFY(exact);
+        QCOMPARE(itemHolding(items, QStringLiteral("/etc"), &exact), 0);
+        QVERIFY(!exact);
+        QCOMPARE(itemHolding({}, QStringLiteral("/etc")), -1);
+    }
+
     void parsesMounts()
     {
         const auto games = std::find_if(m_mounts.cbegin(), m_mounts.cend(), [](const auto &m) { return m.fsType == QLatin1String("cifs"); });

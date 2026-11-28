@@ -22,10 +22,25 @@ Anything marked **[OPEN]** there is not yet agreed: ask the user, don't assume.
   versions via showmount/rpcinfo), add to fstab or Mount At, saved logins
   (`writecredentials`), moving typed passwords out of fstab (and out of backups),
   client-tool install through PackageKit, NFS version choice, mount error explanations.
-  Next: "mount on login" for users (KWallet + login agent), then discovery.
+  Desktop integration (SPEC §12, 2026-11-28): Dolphin "Anchorage" submenu (service menus
+  in `src/app/desktop/`), Disks & Devices Solid action, one window (KDBusService; command
+  line in `src/app/launch.*`). Next: "mount on login" for users (KWallet + login agent),
+  then discovery.
   Later: mounting removable drives as the user through UDisks (like Dolphin).
 - Bind entries must carry `x-systemd.requires=<drive>`: `requires-mounts-for` alone binds the
   drive's EMPTY folder from the system disk when the drive has no fstab line (VM, 2026-11-26).
+- **Desktop integration**: `tests/vm/desktop.sh` (~8 min) installs Anchorage in the VM and
+  asks KDE's own code (`tests/vm/desktop_probe`, KFileItemActions + Solid) what Dolphin's
+  menu and the Disks & Devices popup offer, hot-plugs a virtual disk for the Solid action,
+  and checks a second launch hands its request to the running window. Lessons: Solid
+  ignores loop devices set up by another user (root) and can't tell system drives apart;
+  polkit refuses `udisksctl` from SSH; over SSH, start any Qt program with
+  `QT_QPA_PLATFORM=offscreen` (even `--version` needs a display); build `--preset release`
+  before VM runs (only -O2 shows some `-Wnull-dereference` errors). Fedora (2026-11-28): with
+  many service menus installed KIO groups them under "Actions" (the probe searches submenus);
+  `dbus-run-session` is in `dbus-daemon`; the repo's kf6-kio-devel can be newer than the base
+  image's KF6, so the script upgrades `kf6-*` first. Never put an apostrophe in a comment
+  inside a single-quoted `vm.sh ssh '...'` block.
 - **Network shares**: `ANCHORAGE_NAS_ENV=~/.ancorage.env tests/vm/shares.sh` (~15 min): Samba
   (login + guest share, `restrict anonymous = 2`) and NFS in the VM, then the developer's NAS
   (TrueNAS, address in the private file: SMB `test_share`, NFS `/mnt/NAS_Pool/TVshows`, both writable

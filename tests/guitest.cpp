@@ -12,6 +12,7 @@
 #include "mountatdialog.h"
 #include <QClipboard>
 #include "backupspage.h"
+#include "launch.h"
 #include <KActionCollection>
 
 #include <KCategorizedView>
@@ -37,6 +38,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QSignalSpy>
+#include <QStatusBar>
 #include <QTest>
 #include <QTimer>
 
@@ -1592,6 +1594,128 @@ private Q_SLOTS:
 
         selectPlace(w, PlacesPanel::Place::Backups);
         shot(w, QStringLiteral("backups"));
+    }
+
+    // Dolphin's "Anchorage" submenu and the Disks & Devices action (SPEC §12), through the
+    // same arguments a second launch hands over.
+    void dolphinAddShareSelectsTheClickedFolder()
+    {
+        MainWindow w(new FixtureSource(true));
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        QDialog *dlg = nullptr;
+        connect(&w, &MainWindow::connectOpened, this, [&dlg](QDialog *d) { dlg = d; });
+        launch::apply({QStringLiteral("anchorage"), QStringLiteral("--add-share"), QStringLiteral("smb://test@nas.example/test_share/Films%202024")}, w);
+        QVERIFY(dlg);
+        QCOMPARE(dlg->findChild<QLineEdit *>(QStringLiteral("connect.user"))->text(), QStringLiteral("test"));
+        auto *tree = dlg->findChild<QTreeWidget *>(QStringLiteral("connect.shares"));
+        QVERIFY(tree->currentItem());
+        QCOMPARE(tree->currentItem()->text(0), QStringLiteral("test_share"));
+        QVERIFY2(dlg->findChild<QLabel *>(QStringLiteral("connect.status"))->text().contains(QLatin1String("only its folder Films 2024")),
+                 qPrintable(dlg->findChild<QLabel *>(QStringLiteral("connect.status"))->text()));
+        auto *add = dlg->findChild<QPushButton *>(QStringLiteral("connect.add"));
+        QVERIFY(add->isDefault());
+        EntryEditor *e = openEditor(w, [add] { add->click(); });
+        QVERIFY(e);
+        QCOMPARE(e->entry().spec, QStringLiteral("//nas.example/test_share/Films 2024"));
+        QCOMPARE(e->entry().mountPoint, QStringLiteral("/mnt/Films-2024"));
+        e->reject();
+    }
+
+    void dolphinMountAtAnNfsSubfolder()
+    {
+        MainWindow w(new FixtureSource(true));
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        QDialog *dlg = nullptr;
+        connect(&w, &MainWindow::connectOpened, this, [&dlg](QDialog *d) { dlg = d; });
+        QDialog *mountAt = nullptr;
+        connect(&w, &MainWindow::mountAtOpened, this, [&mountAt](QDialog *d) { mountAt = d; });
+        launch::apply({QStringLiteral("anchorage"), QStringLiteral("--mount-share"), QStringLiteral("nfs://nas.example/mnt/NAS_Pool/TVshows/Season%205")}, w);
+        QVERIFY(dlg);
+        auto *button = dlg->findChild<QPushButton *>(QStringLiteral("connect.mountAt"));
+        QVERIFY(button->isDefault());
+        button->click();
+        QCoreApplication::processEvents();
+        QVERIFY(mountAt);
+        QCOMPARE(qobject_cast<MountAtDialog *>(mountAt)->entry().spec, QStringLiteral("nas.example:/mnt/NAS_Pool/TVshows/Season 5"));
+        mountAt->reject();
+    }
+
+    void dolphinConnectAndBadUrls()
+    {
+        MainWindow w(new FixtureSource(true));
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        QDialog *dlg = nullptr;
+        connect(&w, &MainWindow::connectOpened, this, [&dlg](QDialog *d) { dlg = d; });
+        // Dolphin's Network view itself: just Connect to Server, empty.
+        launch::apply({QStringLiteral("anchorage"), QStringLiteral("--connect"), QStringLiteral("remote:/")}, w);
+        QVERIFY(dlg);
+        QVERIFY(dlg->findChild<QLineEdit *>(QStringLiteral("connect.address"))->text().isEmpty());
+        dlg->reject();
+        dlg = nullptr;
+        // A server in Dolphin's Network view: Connect to Server with it listed.
+        launch::apply({QStringLiteral("anchorage"), QStringLiteral("--connect"), QStringLiteral("network:/smb-share://test@nas.example/")}, w);
+        QVERIFY(dlg);
+        QCOMPARE(dlg->findChild<QLineEdit *>(QStringLiteral("connect.address"))->text(), QStringLiteral("smb://nas.example"));
+        QVERIFY(dlg->findChild<QTreeWidget *>(QStringLiteral("connect.shares"))->topLevelItemCount() > 0);
+        dlg->reject();
+        dlg = nullptr;
+        // A path that can't go into fstab: nothing is filled in.
+        launch::apply({QStringLiteral("anchorage"), QStringLiteral("--add-share"), QStringLiteral("smb://nas.example/a,b")}, w);
+        QVERIFY(dlg);
+        QVERIFY(dlg->findChild<QLineEdit *>(QStringLiteral("connect.address"))->text().isEmpty());
+        dlg->reject();
+    }
+
+    void dolphinShowInAnchorage()
+    {
+        MainWindow w(new FixtureSource(true));
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        auto *tiles = w.findChild<KCategorizedView *>(QStringLiteral("tiles"));
+        bool opened = false;
+        auto c = connect(&w, &MainWindow::editorOpened, this, [&opened](QDialog *d) {
+            opened = true;
+            QTimer::singleShot(0, d, &QDialog::reject);
+        });
+        launch::apply({QStringLiteral("anchorage"), QStringLiteral("--show"), QStringLiteral("/run/media/oarko/Lingames/SteamLibrary")}, w);
+        QCOMPARE(tiles->currentIndex().data(Qt::DisplayRole).toString(), QStringLiteral("Lingames"));
+        QVERIFY(!opened); // a folder inside: only selected
+        launch::apply({QStringLiteral("anchorage"), QStringLiteral("--show"), QStringLiteral("/run/media/oarko/Lingames")}, w);
+        QVERIFY(opened); // the mount point itself: its editor
+        opened = false;
+        launch::apply({QStringLiteral("anchorage"), QStringLiteral("--device"), QStringLiteral("/dev/sdb1")}, w);
+        QVERIFY(opened);
+        QCOMPARE(tiles->currentIndex().data(Qt::DisplayRole).toString(), QStringLiteral("Lingames"));
+        QCoreApplication::processEvents();
+        // A system drive (locked): selected, no editor (this crashed once: canEdit(…, nullptr)).
+        opened = false;
+        launch::apply({QStringLiteral("anchorage"), QStringLiteral("--show"), QStringLiteral("/home")}, w);
+        QVERIFY(!opened);
+        QCOMPARE(tiles->currentIndex().data(Qt::DisplayRole).toString(), QStringLiteral("Home"));
+        launch::apply({QStringLiteral("anchorage"), QStringLiteral("--device"), QStringLiteral("/dev/nvme1n1p1")}, w);
+        QVERIFY(!opened);
+        disconnect(c);
+    }
+
+    void dolphinShowForAStandardUser()
+    {
+        MainWindow w(new FixtureSource(false));
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        bool opened = false;
+        connect(&w, &MainWindow::editorOpened, this, [&opened](QDialog *d) {
+            opened = true;
+            QTimer::singleShot(0, d, &QDialog::reject);
+        });
+        launch::apply({QStringLiteral("anchorage"), QStringLiteral("--show"), QStringLiteral("/home/oarko/Documents")}, w);
+        QVERIFY(!opened);
+        QVERIFY(w.statusBar()->currentMessage().contains(QLatin1String("system drive")));
+        launch::apply({QStringLiteral("anchorage"), QStringLiteral("--show"), QStringLiteral("/run/media/oarko/Lingames")}, w);
+        QVERIFY(opened); // not a system drive: the editor (saving asks for a password)
+        QCoreApplication::processEvents();
     }
 
     void nfsExportWithVersionChoice()
