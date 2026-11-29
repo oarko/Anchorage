@@ -1,3 +1,10 @@
+anchorage (0.9.0~beta4) resolute; urgency=medium
+
+  * Fix a crash when the list of places reloaded (for example after an unmount)
+    while the mouse was over a tile, such as with its right-click menu open.
+
+ -- Arraybytes <anchorage@arraybytes.com>  Sun, 29 Nov 2026 12:00:00 -0500
+
 anchorage (0.9.0~beta3) resolute; urgency=medium
 
   * New: Mount at Login. Members of netmount or driveadmins, and administrators,

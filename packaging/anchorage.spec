@@ -6,7 +6,7 @@
 %global app_id io.github.oarko.anchorage
 
 Name:           anchorage
-Version:        0.9.0~beta3
+Version:        0.9.0~beta4
 # Must come after Version: a global macro is expanded where it is defined.
 %global beta %(echo %{version} | grep -qE '~(beta|rc)' && echo 1 || echo 0)
 Release:        1%{?dist}
@@ -122,6 +122,10 @@ fi
 %{_mandir}/man1/anchorage.1*
 
 %changelog
+* Sun Nov 29 2026 Arraybytes <anchorage@arraybytes.com> - 0.9.0~beta4-1
+- Fix a crash when the list of places reloaded (for example after an unmount)
+  while the mouse was over a tile, such as with its right-click menu open.
+
 * Sat Nov 28 2026 Arraybytes <anchorage@arraybytes.com> - 0.9.0~beta3-1
 - New: Mount at Login. Members of netmount or driveadmins, and administrators,
   can have their own SMB and NFS shares mounted when they log in (passwords in
