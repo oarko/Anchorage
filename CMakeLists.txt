@@ -24,7 +24,7 @@ project(Anchorage VERSION 0.9.0 LANGUAGES CXX)
 # always turns ANCHORAGE_BETA on, so a beta can't ship as a release by mistake.
 # debian/rules passes ANCHORAGE_PACKAGE_VERSION from debian/changelog; it must match.
 # ---------------------------------------------------------------------------
-set(ANCHORAGE_VERSION_SUFFIX "~beta2" CACHE STRING "Pre-release suffix of the version (~betaN, ~rcN, or empty)")
+set(ANCHORAGE_VERSION_SUFFIX "~beta3" CACHE STRING "Pre-release suffix of the version (~betaN, ~rcN, or empty)")
 set(ANCHORAGE_VERSION "${PROJECT_VERSION}${ANCHORAGE_VERSION_SUFFIX}")
 option(ANCHORAGE_BETA "Beta build: launch warning and more logging" OFF)
 if(ANCHORAGE_VERSION MATCHES "~(beta|rc)" AND NOT ANCHORAGE_BETA)

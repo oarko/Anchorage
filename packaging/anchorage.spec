@@ -6,7 +6,7 @@
 %global app_id io.github.oarko.anchorage
 
 Name:           anchorage
-Version:        0.9.0~beta2
+Version:        0.9.0~beta3
 # Must come after Version: a global macro is expanded where it is defined.
 %global beta %(echo %{version} | grep -qE '~(beta|rc)' && echo 1 || echo 0)
 Release:        1%{?dist}
@@ -122,6 +122,17 @@ fi
 %{_mandir}/man1/anchorage.1*
 
 %changelog
+* Sat Nov 28 2026 Arraybytes <anchorage@arraybytes.com> - 0.9.0~beta3-1
+- New: Mount at Login. Members of netmount or driveadmins, and administrators,
+  can have their own SMB and NFS shares mounted when they log in (passwords in
+  KWallet, no password prompt), retried when the network changes, and
+  unmounted when they log out. Removable drives get Plasma's Mount at Login.
+- New: Dolphin's right-click Anchorage menu (Add to fstab, Mount At, Mount at
+  Login, Connect to Server, Show in Anchorage) and Set up in Anchorage in the
+  Disks & Devices popup; only one Anchorage window.
+- New: optional check for new versions on GitHub, with a status bar notice.
+- Stricter checks of server names and other values sent to the helper.
+
 * Sat Nov 28 2026 Arraybytes <anchorage@arraybytes.com> - 0.9.0~beta2-1
 - Fix SMB shares whose saved login was looked for under the wrong name: the
   login now follows the share's server, and a login that was never saved is
