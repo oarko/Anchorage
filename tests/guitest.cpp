@@ -42,6 +42,7 @@
 #include <QTextBlock>
 #include <QTextEdit>
 #include <QSpinBox>
+#include <QMouseEvent>
 #include <QScrollBar>
 #include <QApplication>
 #include <QTreeWidget>
@@ -643,6 +644,31 @@ private Q_SLOTS:
         QCoreApplication::processEvents();
         QCOMPARE(visibleTiles(w), 12);
         QCOMPARE(w.findChild<QLabel *>(QStringLiteral("info.title"))->text(), QStringLiteral("Lingames")); // selection kept
+    }
+
+    // KCategorizedView keeps the hovered tile as a plain QModelIndex and doesn't forget it when
+    // the model is reset; the next Leave event then used a deleted proxy mapping (crash after
+    // an unmount reloaded the tiles while the mouse was on one, e.g. with a context menu open).
+    void hoveredTileSurvivesReload()
+    {
+        MainWindow w(new FixtureSource(true));
+        w.resize(1280, 800);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        auto *tiles = w.findChild<KCategorizedView *>(QStringLiteral("tiles"));
+        const QModelIndex first = tiles->model()->index(0, 0);
+        const QPoint centre = tiles->visualRect(first).center();
+        QVERIFY(tiles->indexAt(centre).isValid());
+        for (int i = 0; i < 3; ++i) {
+            QTest::mouseMove(tiles->viewport(), centre);
+            QMouseEvent move(QEvent::MouseMove, centre, tiles->viewport()->mapToGlobal(centre), Qt::NoButton, Qt::NoButton, Qt::NoModifier);
+            QCoreApplication::sendEvent(tiles->viewport(), &move);
+            w.reload();
+            QEvent leave(QEvent::Leave);
+            QCoreApplication::sendEvent(tiles, &leave);
+            QCoreApplication::processEvents();
+        }
+        QCOMPARE(visibleTiles(w), 12);
     }
 
     void addDriveToFstab()
