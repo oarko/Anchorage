@@ -120,10 +120,10 @@ case "${1:-status}" in
     # base image stays untouched). Idempotent and quick when already there.
     "$0" ssh -o BatchMode=yes 'missing=""
       if command -v dnf >/dev/null; then
-        for p in pkgconf-pkg-config libsmbclient-devel kf6-kdbusaddons-devel; do rpm -q "$p" >/dev/null 2>&1 || missing="$missing $p"; done
+        for p in pkgconf-pkg-config libsmbclient-devel kf6-kdbusaddons-devel kf6-kwallet-devel kf6-knotifications-devel; do rpm -q "$p" >/dev/null 2>&1 || missing="$missing $p"; done
         [ -z "$missing" ] || sudo dnf -q -y install $missing >/dev/null
       else
-        for p in pkg-config libsmbclient-dev libkf6dbusaddons-dev; do dpkg -s "$p" >/dev/null 2>&1 || missing="$missing $p"; done
+        for p in pkg-config libsmbclient-dev libkf6dbusaddons-dev libkf6wallet-dev libkf6notifications-dev; do dpkg -s "$p" >/dev/null 2>&1 || missing="$missing $p"; done
         if [ -n "$missing" ]; then
           sudo env DEBIAN_FRONTEND=noninteractive apt-get update -q >/dev/null
           sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y -q $missing >/dev/null

@@ -23,6 +23,8 @@
 #include "options.h"
 #include "tiledelegate.h"
 #include "updatecheck.h"
+#include "loginmountdialog.h"
+#include <QInputDialog>
 #include "config-anchorage.h"
 
 #include <KActionCollection>
@@ -275,6 +277,11 @@ void MainWindow::setupActions()
     m_mountAtAction = ac->addAction(QStringLiteral("mount_at"), this, &MainWindow::mountAtSelected);
     m_mountAtAction->setText(i18n("Mount At…"));
     m_mountAtAction->setIcon(QIcon::fromTheme(QStringLiteral("media-mount")));
+    m_driveAtLoginAction = ac->addAction(QStringLiteral("drive_at_login"));
+    m_driveAtLoginAction->setText(i18n("Mount at Login"));
+    m_driveAtLoginAction->setCheckable(true);
+    m_driveAtLoginAction->setToolTip(i18n("Plasma mounts this drive for you when you log in, if it is plugged in."));
+    connect(m_driveAtLoginAction, &QAction::triggered, this, &MainWindow::setSelectedDriveAtLogin);
     auto *remount = new QAction(QIcon::fromTheme(QStringLiteral("view-refresh")), i18n("Remount"), this);
     remount->setObjectName(QStringLiteral("remount"));
     connect(remount, &QAction::triggered, this, &MainWindow::remountChanged);
@@ -353,7 +360,11 @@ void MainWindow::askAboutUpdates()
 void MainWindow::rebuild()
 {
     const fstab::File file = fstab::File::parse(currentContent());
-    m_model->setItems(inventory::build(file, m_snapshot.volumes, m_snapshot.mounts));
+    QList<inventory::LoginEntry> logins;
+    for (const loginshares::Share &l : std::as_const(m_snapshot.logins)) {
+        logins.append({l.id, l.title(), l.source(), l.request.protocol == login::Protocol::Smb ? QStringLiteral("cifs") : QStringLiteral("nfs"), l.request.folder});
+    }
+    m_model->setItems(inventory::build(file, m_snapshot.volumes, m_snapshot.mounts, logins));
 
     const bool fullAccess = m_snapshot.me.fullAccess();
     m_filter->setShowSystem(fullAccess);
@@ -465,8 +476,16 @@ void MainWindow::updateActions()
     QString why;
     const bool editable = it && canEdit(*it, &why);
     m_editAction->setEnabled(editable && !m_applying);
-    m_editAction->setText(it && !it->entry ? i18n("Add to fstab…") : i18n("Edit…"));
-    m_removeAction->setEnabled(editable && it->entry && !m_applying);
+    const bool loginItem = it && !it->loginId.isEmpty();
+    m_editAction->setText(it && !it->entry && !loginItem ? i18n("Add to fstab…") : i18n("Edit…"));
+    m_removeAction->setEnabled(editable && (it->entry || loginItem) && !m_applying);
+    m_removeAction->setText(loginItem ? i18n("Stop Mounting at Login") : i18n("Remove from fstab"));
+    // Plasma's own switch, for removable drives not in fstab (8A).
+    const bool removable = it && !it->entry && it->volume && (it->volume->removable || it->volume->transport == QLatin1String("usb"));
+    m_driveAtLoginAction->setVisible(removable);
+    if (removable) {
+        m_driveAtLoginAction->setChecked(m_source->driveAtLogin(it->volume->path));
+    }
     m_newAction->setEnabled(!m_applying && m_snapshot.fstabError.isEmpty());
     const bool pending = m_pending.has_value();
     m_applyAction->setEnabled(pending && !m_applying && m_snapshot.fstab == m_baseline);
@@ -475,6 +494,7 @@ void MainWindow::updateActions()
     const MountChoices mc = it ? mountChoices(*it) : MountChoices{};
     m_mountAction->setEnabled(mc.mount != Route::None && !m_applying);
     m_mountAction->setVisible(!it || mc.mount != Route::None || (it->entry && !it->mounted));
+    m_mountAction->setText(loginItem ? i18n("Mount Now") : i18n("Mount"));
     m_unmountAction->setEnabled(mc.unmount != Route::None && !m_applying);
     m_unmountAction->setVisible(!it || it->mounted);
     m_mountAtAction->setEnabled(mc.mountAt && !m_applying);
@@ -518,7 +538,7 @@ void MainWindow::updateSelection()
         updateActions();
         const MountChoices mc = mountChoices(*it);
         const QString hint = mc.hint.isEmpty() ? why : mc.hint;
-        m_info->setActions({m_mountAction, m_unmountAction, m_mountAtAction, m_editAction, m_removeAction}, hint);
+        m_info->setActions({m_mountAction, m_unmountAction, m_mountAtAction, m_driveAtLoginAction, m_editAction, m_removeAction}, hint);
         return;
     }
     m_selectedId.clear();
@@ -535,6 +555,9 @@ bool MainWindow::canEdit(const inventory::Item &item, QString *whyOut) const
 {
     QString ignored;
     QString *why = whyOut ? whyOut : &ignored; // callers that only want yes/no pass nullptr
+    if (!item.loginId.isEmpty()) {
+        return true; // the person's own login mount: their list, no password
+    }
     if (!m_snapshot.fstabError.isEmpty()) {
         *why = i18n("/etc/fstab could not be read, so it can't be changed.");
         return false;
@@ -632,6 +655,10 @@ void MainWindow::editSelected()
 
 void MainWindow::editItem(const inventory::Item &item)
 {
+    if (!item.loginId.isEmpty()) {
+        editLoginShare(item.loginId);
+        return;
+    }
     QString why;
     if (m_applying || !canEdit(item, &why)) {
         if (!why.isEmpty() && item.system) {
@@ -689,6 +716,10 @@ void MainWindow::editItem(const inventory::Item &item)
 void MainWindow::removeSelected()
 {
     const auto *it = selectedItem();
+    if (it && !it->loginId.isEmpty()) {
+        stopLoginShare(it->loginId);
+        return;
+    }
     QString why;
     if (!it || !it->entry || m_applying || !canEdit(*it, &why)) {
         return;
@@ -970,10 +1001,14 @@ void MainWindow::showSettings()
 MainWindow::MountChoices MainWindow::mountChoices(const inventory::Item &item) const
 {
     MountChoices c;
-    if (item.kind == inventory::Kind::Swap || !m_snapshot.fstabError.isEmpty()) {
+    if (item.kind == inventory::Kind::Swap || (!m_snapshot.fstabError.isEmpty() && item.loginId.isEmpty())) {
         return c;
     }
     const bool full = m_snapshot.me.fullAccess();
+    if (!item.loginId.isEmpty()) { // the person's own login mount (SPEC §11a): no fstab involved
+        (item.mounted ? c.unmount : c.mount) = Route::Login;
+        return c;
+    }
     if (item.mounted) {
         if (item.entry && item.userMountable) {
             c.unmount = Route::AsUser;
@@ -1026,6 +1061,10 @@ QStringList MainWindow::bindsOf(const fstab::Entry &drive, bool mounted) const
 void MainWindow::mountSelected()
 {
     const auto *it = selectedItem();
+    if (it && !it->loginId.isEmpty() && !it->mounted) {
+        mountLoginShare(it->loginId);
+        return;
+    }
     if (!it || !it->entry || m_applying) {
         return;
     }
@@ -1107,6 +1146,20 @@ void MainWindow::unmountSelected()
     const inventory::Item item = *it;
     const MountChoices mc = mountChoices(item);
     if (mc.unmount == Route::None) {
+        return;
+    }
+    if (mc.unmount == Route::Login) {
+        const QString folder = item.mountedAt;
+        statusBar()->showMessage(i18n("Unmounting %1…", folder));
+        m_source->unmountLogin(folder, this, [this, folder](const client::Reply &reply) {
+            if (reply.ok()) {
+                statusBar()->showMessage(i18n("Unmounted %1. It is mounted again at your next login.", folder), 8000);
+            } else {
+                showHelperError(reply, i18n("%1 was not unmounted.", folder));
+            }
+            reload();
+            Q_EMIT mountFinished(reply.ok());
+        });
         return;
     }
     bool confirm = false;
@@ -1590,11 +1643,221 @@ void MainWindow::openShareUrl(const QString &url, ConnectDialog::Goal goal)
     dlg->onMountAt = [this](const ConnectDialog::Choice &c) {
         mountShareAt(c.entry, c.login, c.guest);
     };
+    dlg->setCanMountAtLogin(m_snapshot.me.netMount || m_snapshot.me.fullAccess());
+    dlg->onMountAtLogin = [this](const ConnectDialog::Choice &c) {
+        login::Request r;
+        r.protocol = c.protocol == shares::Protocol::Smb ? login::Protocol::Smb : login::Protocol::Nfs;
+        r.server = c.server;
+        r.share = c.share;
+        if (c.login) {
+            r.user = c.login->user;
+            r.password = c.login->password;
+            r.domain = c.login->domain;
+        }
+        r.folder = loginshares::defaultFolder(m_snapshot.mediaBase, m_snapshot.me.name, c.share);
+        addLoginShare(r);
+    };
     Q_EMIT connectOpened(dlg);
     dlg->open();
     if (preset) {
         dlg->preset(*preset, goal);
     }
+}
+
+// ---- Mount at login (SPEC §11a) ------------------------------------------------------
+
+namespace
+{
+const loginshares::Share *findLogin(const QList<loginshares::Share> &all, const QString &id)
+{
+    const auto it = std::find_if(all.cbegin(), all.cend(), [&id](const loginshares::Share &s) {
+        return s.id == id;
+    });
+    return it == all.cend() ? nullptr : &*it;
+}
+} // namespace
+
+void MainWindow::addLoginShare(const login::Request &start)
+{
+    auto *dlg = new LoginMountDialog(start, false, m_snapshot.me, m_snapshot.mounts, m_snapshot.mediaBase, this);
+    dlg->setAttribute(Qt::WA_DeleteOnClose);
+    connect(dlg, &QDialog::accepted, this, [this, dlg] {
+        const login::Request r = dlg->request();
+        if (r.protocol == login::Protocol::Smb && !r.user.isEmpty() && !m_source->storePassword(r.server, r.user, r.password, this)) {
+            KMessageBox::information(this,
+                                     i18n("The password couldn't be saved in your wallet (KWallet is off, or it stayed locked). The share is "
+                                          "added, but you'll be asked for the password at each login."),
+                                     i18n("Mount at Login"));
+        }
+        loginshares::Share share;
+        share.request = r;
+        share = m_source->saveLoginShare(share);
+        m_selectedId = QStringLiteral("login:%1").arg(share.id);
+        reload();
+        login::Request now = r; // with the password, for mounting it right away
+        statusBar()->showMessage(i18n("Mounting %1…", share.title()));
+        m_source->mountLogin(now, this, [this, share](const client::Reply &reply) {
+            if (reply.ok()) {
+                statusBar()->showMessage(i18n("Mounted %1 at %2. It is mounted for you every time you log in.", share.title(), share.request.folder), 10000);
+            } else {
+                client::Reply explained = reply;
+                const QString why = mounterrors::explain(share.request.protocol == login::Protocol::Smb ? QStringLiteral("cifs") : QStringLiteral("nfs"), reply.message);
+                if (!why.isEmpty()) {
+                    explained.message += QStringLiteral("\n\n") + why;
+                }
+                showHelperError(explained, i18n("%1 was added for your logins, but it couldn't be mounted now.", share.title()));
+            }
+            reload();
+            Q_EMIT loginMountFinished(reply.ok());
+        });
+    });
+    Q_EMIT loginMountOpened(dlg);
+    dlg->open();
+}
+
+void MainWindow::mountLoginShare(const QString &id)
+{
+    const loginshares::Share *found = findLogin(m_snapshot.logins, id);
+    if (!found) {
+        return;
+    }
+    const loginshares::Share share = *found;
+    login::Request r = share.request;
+    bool saveAfter = false;
+    if (r.protocol == login::Protocol::Smb && !r.user.isEmpty()) {
+        const wallet::Password pw = m_source->readPassword(r.server, r.user, this);
+        if (pw.status == wallet::Status::Ok) {
+            r.password = pw.password;
+        } else {
+            bool ok = false;
+            r.password = QInputDialog::getText(this, i18n("Mount %1", share.title()),
+                                               pw.status == wallet::Status::NotSaved ? i18n("The password for %1 on %2 isn't in your wallet. Password:", r.user, r.server)
+                                                                                     : i18n("Your wallet is locked or off. Password for %1 on %2:", r.user, r.server),
+                                               QLineEdit::Password, QString(), &ok);
+            if (!ok) {
+                return;
+            }
+            saveAfter = pw.status == wallet::Status::NotSaved;
+        }
+    }
+    statusBar()->showMessage(i18n("Mounting %1…", share.title()));
+    m_source->mountLogin(r, this, [this, share, r, saveAfter](const client::Reply &reply) {
+        if (reply.ok()) {
+            if (saveAfter) {
+                m_source->storePassword(r.server, r.user, r.password, this);
+            }
+            statusBar()->showMessage(i18n("Mounted %1 at %2.", share.title(), share.request.folder), 8000);
+        } else {
+            client::Reply explained = reply;
+            const QString why = mounterrors::explain(r.protocol == login::Protocol::Smb ? QStringLiteral("cifs") : QStringLiteral("nfs"), reply.message);
+            if (!why.isEmpty()) {
+                explained.message += QStringLiteral("\n\n") + why;
+            }
+            showHelperError(explained, i18n("%1 was not mounted.", share.title()));
+        }
+        reload();
+        Q_EMIT loginMountFinished(reply.ok());
+    });
+}
+
+void MainWindow::editLoginShare(const QString &id)
+{
+    const loginshares::Share *found = findLogin(m_snapshot.logins, id);
+    if (!found) {
+        return;
+    }
+    const loginshares::Share before = *found;
+    auto *dlg = new LoginMountDialog(before.request, true, m_snapshot.me, m_snapshot.mounts, m_snapshot.mediaBase, this);
+    dlg->setAttribute(Qt::WA_DeleteOnClose);
+    connect(dlg, &QDialog::accepted, this, [this, dlg, before] {
+        loginshares::Share after = before;
+        after.request = dlg->request();
+        if (dlg->passwordTyped()) {
+            m_source->storePassword(after.request.server, after.request.user, after.request.password, this);
+        }
+        after.request.password.clear();
+        login::Request a = after.request;
+        login::Request b = before.request;
+        b.password.clear();
+        if (a.folder == b.folder && a.readOnly == b.readOnly && a.version == b.version && !dlg->passwordTyped()) {
+            return; // nothing changed
+        }
+        m_source->saveLoginShare(after);
+        const bool wasMounted = mounting::mountedAt(m_snapshot.mounts, before.request.folder) != nullptr;
+        reload();
+        if (!wasMounted) {
+            statusBar()->showMessage(i18n("Saved. %1 uses the new settings from your next login.", after.title()), 8000);
+            Q_EMIT loginMountFinished(true);
+            return;
+        }
+        // Mounted with the old settings: unmount, then mount it as it is now.
+        m_source->unmountLogin(before.request.folder, this, [this, after](const client::Reply &reply) {
+            if (!reply.ok()) {
+                showHelperError(reply, i18n("Saved, but %1 is still mounted with the old settings.", after.title()));
+                reload();
+                Q_EMIT loginMountFinished(false);
+                return;
+            }
+            reload();
+            mountLoginShare(after.id);
+        });
+    });
+    Q_EMIT loginMountOpened(dlg);
+    dlg->open();
+}
+
+void MainWindow::stopLoginShare(const QString &id)
+{
+    const loginshares::Share *found = findLogin(m_snapshot.logins, id);
+    if (!found) {
+        return;
+    }
+    const loginshares::Share share = *found;
+    const bool mounted = mounting::mountedAt(m_snapshot.mounts, share.request.folder) != nullptr;
+    if (KMessageBox::questionTwoActions(this,
+                                        mounted ? i18n("Stop mounting %1 when you log in? It is unmounted now.", share.title())
+                                                : i18n("Stop mounting %1 when you log in?", share.title()),
+                                        i18n("Mount at Login"), KGuiItem(i18n("Stop Mounting"), QStringLiteral("list-remove")), KStandardGuiItem::cancel())
+        != KMessageBox::PrimaryAction) {
+        return;
+    }
+    const auto forget = [this, share] {
+        m_source->removeLoginShare(share.id);
+        // Its password goes too, unless another of the person's shares uses the same login.
+        const bool shared = std::any_of(m_snapshot.logins.cbegin(), m_snapshot.logins.cend(), [&share](const loginshares::Share &s) {
+            return s.id != share.id && s.request.server == share.request.server && s.request.user == share.request.user;
+        });
+        if (!share.request.user.isEmpty() && !shared) {
+            m_source->forgetPassword(share.request.server, share.request.user, this);
+        }
+        statusBar()->showMessage(i18n("%1 is no longer mounted at login.", share.title()), 8000);
+        reload();
+        Q_EMIT loginMountFinished(true);
+    };
+    if (!mounted) {
+        forget();
+        return;
+    }
+    m_source->unmountLogin(share.request.folder, this, [this, share, forget](const client::Reply &reply) {
+        if (!reply.ok()) {
+            showHelperError(reply, i18n("%1 couldn't be unmounted, so it is still mounted at login.", share.title()));
+            Q_EMIT loginMountFinished(false);
+            return;
+        }
+        forget();
+    });
+}
+
+void MainWindow::setSelectedDriveAtLogin(bool on)
+{
+    const auto *it = selectedItem();
+    if (!it || !it->volume) {
+        return;
+    }
+    m_source->setDriveAtLogin(it->volume->path, on, it->title);
+    statusBar()->showMessage(on ? i18n("Plasma mounts %1 for you when you log in, if it is plugged in.", it->title)
+                                : i18n("%1 is no longer mounted when you log in.", it->title),
+                             8000);
 }
 
 void MainWindow::selectItem(const QString &id)
@@ -1769,7 +2032,7 @@ void MainWindow::showContextMenu(const QPoint &pos)
     }
     menu.addSeparator();
     updateActions();
-    for (QAction *a : {m_mountAction, m_unmountAction, m_mountAtAction}) {
+    for (QAction *a : {m_mountAction, m_unmountAction, m_mountAtAction, m_driveAtLoginAction}) {
         if (a->isVisible()) {
             menu.addAction(a);
         }

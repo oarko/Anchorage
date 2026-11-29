@@ -296,6 +296,7 @@ private Q_SLOTS:
         // Line breaks would add lines (e.g. a second "username=") to the file.
         for (const SavedLogin &bad : {SavedLogin{QStringLiteral("nas"), QStringLiteral("anna"), QStringLiteral("x\nusername=root"), {}},
                                       SavedLogin{QStringLiteral("nas"), QStringLiteral("an\nna"), QStringLiteral("x"), {}},
+                                      SavedLogin{QStringLiteral("nas\n"), QStringLiteral("anna"), QStringLiteral("x"), {}}, // "$" before a final newline
                                       SavedLogin{QStringLiteral("../etc"), QStringLiteral("anna"), QStringLiteral("x"), {}},
                                       SavedLogin{QStringLiteral("nas"), QStringLiteral("a/b"), QStringLiteral("x"), {}},
                                       SavedLogin{QStringLiteral("nas"), QString(), QStringLiteral("x"), {}},

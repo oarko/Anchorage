@@ -53,7 +53,9 @@ QList<TileDelegate::Chip> TileDelegate::chips(const Item &it)
     if (it.mounted) {
         out.append({i18n("Mounted"), Chip::Positive});
     }
-    if (it.entry && !it.orphanedBind) { // an orphaned bind isn't mounted at start-up whatever it says
+    if (it.startup == Startup::AtLogin) {
+        out.append({InventoryModel::startupText(it.startup), Chip::Neutral});
+    } else if (it.entry && !it.orphanedBind) { // an orphaned bind isn't mounted at start-up whatever it says
         out.append({InventoryModel::startupText(it.startup), Chip::Neutral});
     } else if (it.kind != Kind::Swap) {
         out.append({i18n("Not in fstab"), Chip::Neutral});

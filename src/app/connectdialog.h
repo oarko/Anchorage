@@ -31,6 +31,10 @@ public:
         std::optional<anchorage::shares::Login> login; // SMB login typed here (not guest)
         bool guest = false;
         QList<int> nfsVersions; // what the server offers, if known
+        // For Mount at Login (SPEC §11a): the parts, not an fstab line.
+        anchorage::shares::Protocol protocol = anchorage::shares::Protocol::Smb;
+        QString server;
+        QString share; // SMB "Media" or "Media/Films"; NFS "/export/photos"
     };
 
     ConnectDialog(DataSource *source, bool canMountAt, QWidget *parent = nullptr);
@@ -38,13 +42,16 @@ public:
     // Called with the chosen share.
     std::function<void(const Choice &)> onAddToFstab;
     std::function<void(const Choice &)> onMountAt;
+    // Mount at Login (SPEC §11a): netmount, driveadmins and administrators.
+    std::function<void(const Choice &)> onMountAtLogin;
+    void setCanMountAtLogin(bool can);
 
     void list(); // also the "List Shares" button
 
     // Dolphin's "Anchorage" menu (SPEC §12): fill in the server from the URL, list it, select
     // the share holding the URL's path (the rest is mounted as a subfolder) and make the
     // button for `goal` the default. The person still types the password and clicks.
-    enum class Goal { None, AddToFstab, MountAt };
+    enum class Goal { None, AddToFstab, MountAt, MountAtLogin };
     void preset(const anchorage::shares::ShareUrl &url, Goal goal);
 
 Q_SIGNALS:
@@ -67,6 +74,8 @@ private:
     QTreeWidget *m_shares;
     QPushButton *m_add;
     QPushButton *m_mountAt;
+    QPushButton *m_atLogin;
+    bool m_canLogin = false;
     QString m_host;
     QList<int> m_nfsVersions;
     bool m_canMountAt;

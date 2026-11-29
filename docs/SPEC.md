@@ -108,6 +108,8 @@ group database; nothing the GUI says about the user is trusted.
 | `addsharedmount` | Add one shared network mount in `/mnt/<name>` | admin password | netmount, driveadmins: own password |
 | `removesharedmount` | Remove one shared network mount | admin password | netmount, driveadmins: own password |
 | `writecredentials` | Save an SMB login as `/etc/anchorage/credentials/<caller>-<server>-<user>` (`0600 root:root`, folder `0700`); server/user validated, no line breaks; the password is never logged or returned | admin password | driveadmins, netmount: own password |
+| `mountlogin` | Mount the caller's own share at login (§11a): folder in `/run/media/<caller>` or their home, options built by the helper, SMB password through a root-only temporary file | admin password (then refused unless in a group below) | netmount, driveadmins, administrators: **no password** |
+| `unmountlogin` | Unmount one of the caller's login mounts (only folders in their record) | admin password | netmount, driveadmins, administrators: **no password** |
 | `writesettings` | Replace `/etc/anchorage/config` (system-wide settings); refused unless the caller is in driveadmins or an administrator; values validated | admin password | driveadmins: own password |
 
 How `writefstab` decides (`policy::planFstabWrite`):
@@ -179,8 +181,8 @@ Polkit defaults as for `writefstab`: admin password; driveadmins their own passw
   connected are not test-mounted.
 - Later version: mounting removable drives as the user through UDisks, like Dolphin.
 
-Not yet implemented: login mounts (`mount.usershare`), credentials files,
-drive polkit rules, settings, group membership (later milestones).
+Login mounts: §11a (`mountlogin`, `unmountlogin`). Not yet implemented: drive polkit
+rules, group membership (later milestones).
 
 ## 7. Mount-point zones
 
@@ -408,6 +410,79 @@ Agreed 2026-11-26:
   600), never in the repository or logs; it is used read-only except for a share the owner
   names for writing.
 
+## 11a. Mount at login (agreed 2026-11-28)
+
+User answers 1A 2A 3B 4A 5A 6A 7A, then 8A 9A 10C.
+
+- **Who**: `netmount`, `driveadmins` and administrators (§4). No password at login: the
+  polkit rule answers **yes** for these groups for the two login actions only. Everyone
+  else gets the default (administrator's password) and is then refused by the helper.
+- **Drives** (1A): no login program involved. A drive's tile gets **Mount at Login**, which
+  sets Plasma's own per-drive switch (`ForceLoginAutomount` under `[Devices][<udi>]` in the
+  user's `~/.config/kded_device_automounterrc`; Plasma mounts it through UDisks).
+  Offered only for removable drives not in fstab (8A): Plasma mounts through UDisks, which
+  asks for an administrator's password for internal drives at every login; those keep
+  fstab's "at start-up".
+- **Shares** (2A): Connect to Server gets a third choice, **Mount at Login**, next to Add to
+  fstab and Mount At…; Dolphin's Anchorage submenu gets **Mount at Login…** too. Login
+  mounts are tiles in Network Shares with an "At login" badge: Mount, Unmount, Edit, Stop
+  mounting at login. The list is per user (`~/.config/anchoragerc`); the helper trusts
+  none of it.
+- **Folder** (3B): `/run/media/<user>/<share>` by default, or a folder the user picks inside
+  their home folder. UDisks on Fedora and Kubuntu 26.04 uses `/run/media/<user>` (checked in
+  `udisksd`, 2026-11-28), older Ubuntu `/media/<user>`; `/run/media` may not exist yet after
+  a fresh boot, so the helper accepts both, and the default is `/media` only when the person
+  has `/media/<user>` and no `/run/media/<user>`.
+- **Passwords**: in the user's KWallet (folder "Anchorage", one entry per server name and
+  user name). They reach the helper only at mount time, which writes them to a root-only
+  `0600` file in `/run/anchorage/` for `mount.cifs` and deletes it straight after.
+  If the wallet is locked or off at login (4A): opening a locked wallet first shows
+  KWallet's own unlock prompt; if that is closed (or KWallet is off, or the password isn't
+  in it), a notification, "Media wasn't mounted: the wallet is locked", whose **Mount…**
+  button asks for the password once. A password the server refuses (error 13) offers the
+  same button, so a changed password can be typed.
+- **Network** (5A): a share whose server can't be reached waits and is tried again whenever
+  the network changes (e.g. arriving home). Only a server that answers and refuses (wrong
+  password, no such share) gives a notification.
+- **Logout** (6A): login mounts are unmounted when the user's last session ends.
+- **NFS** (7A): allowed the same way, without the wallet.
+- **Login program**: `anchorage-login` (in libexec), a small program without a window,
+  started by `/etc/xdg/autostart` in Plasma sessions. It reads the list, gets passwords from
+  KWallet, asks the helper to mount each share, waits for the network
+  (QNetworkInformation, plus a retry every 5 minutes), shows notifications, and quits once
+  nothing is left to wait for. Anything already mounted at a share's folder is skipped. The
+  failures that mean "wait" are `login::isUnreachable` (no route, host down, timed out,
+  can't resolve, refused). New dependencies: KF6Wallet, KF6Notifications, KF6Config.
+- **Unmounting at logout** is done by root, not the login program (a closing session may no
+  longer be allowed to ask polkit): the helper records each login mount in
+  `/run/anchorage/login/<uid>` (root-only), and a drop-in for `user@.service`
+  (`ExecStopPost=-+…/anchorage-logout %i`; `+` runs it as root, since `user@.service` itself
+  runs as the person) calls the separate program `anchorage-logout <uid>` when the user's
+  systemd manager stops, which is when their last session ends. It unmounts only what that
+  record lists and what is still a network mount there; a share still in use is detached
+  (`umount -l`) because the person is gone. (With `loginctl enable-linger`, the manager never
+  stops, so the mounts stay.)
+- **Helper actions** (§6): `mountlogin` (protocol, server, share, folder, user name,
+  password, domain, chosen options) and `unmountlogin` (folder).
+  - Server and share are checked like Connect to Server's; NFS exports are absolute paths.
+  - Folder: `/run/media/<caller>/<name>` or `/media/<caller>/<name>` (created by the
+    helper: the parent `root:<caller's group> 0750` unless UDisks made it already, the
+    folder `0700` owned by the caller, removed again when unmounted), or an
+    **existing empty folder owned by the caller inside their home**, walked without
+    following symlinks. Never anything already mounted.
+  - Options are built by the helper: always `nosuid,nodev`; SMB also
+    `uid=<caller>,gid=<caller's group>,file_mode=0600,dir_mode=0700` and the temporary
+    credentials file. The user may choose only **read-only** and the **SMB version** /
+    **NFS version** (9A).
+  - `unmountlogin`: only a cifs/smb3/nfs/nfs4 mount at a folder that is in the caller's
+    record.
+  - SMB without a user name mounts as `guest`. The password file is
+    `/run/anchorage/cred-<uid>-<random>` (`0600 root`, folder `0700`), removed whether the
+    mount worked or not; the password is never on a command line or in a log (the helper
+    scrubs it from error messages).
+  - NFS (10C): `soft` for read-only shares (an error after about a minute instead of
+    hanging when the server is gone), `hard` (the default, no data lost) for the rest.
+
 ## 12. Desktop integration
 
 - **Dolphin service menus** (`.desktop` files in `kio/servicemenus`), all in an
@@ -422,7 +497,7 @@ Agreed 2026-11-26:
     already finds SMB servers, which stands in for discovery for now).
   - On local folders: **Show in Anchorage**: the window opens with the drive or share that
     holds the folder selected; on a mount point itself, its editor opens.
-  - "Mount on login…" comes with that feature.
+  - **Mount at Login…** on `smb://` and `nfs://` folders too (§11a; `--login-share <url>`).
 - **Disks & Devices (Solid) action** (Dolphin's sidebar Devices section can't have custom
   menu items): **Set up in Anchorage…** on every file system volume; opens its fstab entry if
   it has one, otherwise a new entry filled in with the drive. Solid's predicates can't tell a

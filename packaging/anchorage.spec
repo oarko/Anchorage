@@ -34,6 +34,9 @@ BuildRequires:  cmake(KF6XmlGui)
 BuildRequires:  cmake(KF6WidgetsAddons)
 BuildRequires:  cmake(KF6Auth)
 BuildRequires:  cmake(KF6DBusAddons)
+BuildRequires:  cmake(KF6Wallet)
+BuildRequires:  cmake(KF6Notifications)
+BuildRequires:  cmake(KF6Config)
 BuildRequires:  cmake(KF6ItemViews)
 BuildRequires:  cmake(KF6ColorScheme)
 BuildRequires:  cmake(KF6Solid)
@@ -100,6 +103,11 @@ fi
 %doc README.md
 %{_bindir}/anchorage
 %{_kf6_libexecdir}/kauth/anchorage-helper
+%{_libexecdir}/anchorage-login
+%{_libexecdir}/anchorage-logout
+%config(noreplace) %{_sysconfdir}/xdg/autostart/%{app_id}.login.desktop
+%{_datadir}/knotifications6/anchorage-login.notifyrc
+%{_prefix}/lib/systemd/system/user@.service.d/anchorage-logout.conf
 %{_datadir}/applications/%{app_id}.desktop
 %{_datadir}/kio/servicemenus/anchorage-folders.desktop
 %{_datadir}/kio/servicemenus/anchorage-network.desktop

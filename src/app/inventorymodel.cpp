@@ -146,6 +146,8 @@ QString InventoryModel::startupText(Startup s)
         return i18n("When opened"); // x-systemd.automount: the first time someone opens the folder
     case Startup::WhenAsked:
         return i18n("When asked"); // noauto: only when someone mounts it
+    case Startup::AtLogin:
+        return i18n("At login"); // SPEC §11a: the person's own, mounted when they log in
     case Startup::NotInFstab:
         return i18n("Not in fstab");
     }

@@ -147,7 +147,7 @@ bool specMatches(const QString &spec, const Volume &v)
     return !v.path.isEmpty() && spec == v.path;
 }
 
-QList<Item> build(const fstab::File &fstab, const QList<Volume> &volumes, const QList<mounts::Mount> &mounts)
+QList<Item> build(const fstab::File &fstab, const QList<Volume> &volumes, const QList<mounts::Mount> &mounts, const QList<LoginEntry> &logins)
 {
     QList<Item> items;
     QSet<QString> usedVolumes;
@@ -249,7 +249,27 @@ QList<Item> build(const fstab::File &fstab, const QList<Volume> &volumes, const 
         items.append(it);
     }
 
-    // 3. Mounted network shares that aren't in fstab (mounted by hand or by another tool).
+    // 3. The person's login mounts (SPEC §11a), mounted or not.
+    for (const LoginEntry &l : logins) {
+        Item it;
+        it.id = QStringLiteral("login:%1").arg(l.id);
+        it.loginId = l.id;
+        it.kind = Kind::Network;
+        it.title = l.title;
+        it.source = l.source;
+        it.fsType = l.type;
+        it.mountPoint = l.folder;
+        it.startup = Startup::AtLogin;
+        if (const auto *m = mountAt(l.folder); m && isNetworkFs(m->fsType)) {
+            it.mounted = true;
+            it.mountedAt = m->target;
+            it.fsType = m->fsType;
+        }
+        coveredTargets.insert(l.folder);
+        items.append(it);
+    }
+
+    // 4. Mounted network shares that aren't in fstab (mounted by hand or by another tool).
     for (const auto &m : mounts) {
         if (!isNetworkFs(m.fsType) || coveredTargets.contains(m.target)) {
             continue;

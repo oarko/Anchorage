@@ -18,8 +18,11 @@
 #include <QProcess>
 #include <QRegularExpression>
 
+#include <QRandomGenerator>
+
 #include <algorithm>
 #include <sys/stat.h>
+#include <unistd.h>
 
 namespace anchorage::service
 {
@@ -187,6 +190,8 @@ Paths systemPaths()
     p.backupDir = QString::fromUtf8(paths::backupDir);
     p.credentialsDir = QString::fromUtf8(paths::credentialsDir);
     p.configName = QFileInfo(QString::fromUtf8(paths::configFile)).fileName();
+    p.runDir = QString::fromUtf8(paths::runDir);
+    p.mediaBases = login::mediaBases();
     return p;
 }
 
@@ -626,7 +631,7 @@ QStringList checkLogin(const SavedLogin &l)
             return c.category() == QChar::Other_Control || c == QChar::LineSeparator || c == QChar::ParagraphSeparator;
         });
     };
-    static const QRegularExpression host(QStringLiteral("^[A-Za-z0-9](?:[A-Za-z0-9._-]{0,251}[A-Za-z0-9])?$|^\\[[0-9A-Fa-f:.]{2,45}\\]$"));
+    static const QRegularExpression host(QRegularExpression::anchoredPattern(QStringLiteral("^[A-Za-z0-9](?:[A-Za-z0-9._-]{0,251}[A-Za-z0-9])?$|^\\[[0-9A-Fa-f:.]{2,45}\\]$")));
     if (!host.match(l.server).hasMatch()) {
         errors.append(QStringLiteral("The server name is not valid."));
     }
@@ -694,7 +699,7 @@ CredentialsOutcome writeCredentials(const Paths &paths, const Caller &caller, co
 
 bool isBackupName(const QString &name)
 {
-    static const QRegularExpression re(QStringLiteral("^fstab-\\d{4}-\\d{2}-\\d{2}T\\d{2}-\\d{2}-\\d{2}Z(-\\d{1,4})?$"));
+    static const QRegularExpression re(QRegularExpression::anchoredPattern(QStringLiteral("^fstab-\\d{4}-\\d{2}-\\d{2}T\\d{2}-\\d{2}-\\d{2}Z(-\\d{1,4})?$")));
     return re.match(name).hasMatch();
 }
 
@@ -736,6 +741,229 @@ Outcome restoreBackup(const Paths &paths, const Caller &caller, const QString &b
     }
     // Same checks as any other write, against the file as it is right now.
     return writeFstab(paths, caller, fingerprint(*current), *data, confirmProtected, false);
+}
+
+// ---- Mount at login (SPEC §11a) --------------------------------------------------------
+
+namespace
+{
+const QString loginLock = QStringLiteral("login.lock");
+
+QString recordDir(const Paths &paths)
+{
+    return paths.runDir + QStringLiteral("/login");
+}
+
+Status writeRecord(const Paths &paths, uid_t uid, const QStringList &folders)
+{
+    if (folders.isEmpty()) {
+        const QString dir = recordDir(paths);
+        return safefs::exists(dir + QLatin1Char('/') + QString::number(uid)) ? safefs::removeFile(dir, QString::number(uid)) : Status::success();
+    }
+    return safefs::writeFileAtomic(recordDir(paths), QString::number(uid), login::serializeRecord(folders), 0600, {0, 0});
+}
+
+// Removes a folder the helper made for a login mount, if it is empty (never follows links:
+// rmdir fails on a symlink, and the parents are root's).
+void removeMediaFolder(const Paths &paths, const QString &folder)
+{
+    for (const QString &base : paths.mediaBases) {
+        const QString prefix = base + QLatin1Char('/');
+        if (folder.startsWith(prefix) && folder.mid(prefix.size()).count(QLatin1Char('/')) == 1) {
+            (void)::rmdir(QFile::encodeName(paths.mountRoot + folder).constData());
+            return;
+        }
+    }
+}
+} // namespace
+
+QStringList loginRecord(const Paths &paths, uid_t uid)
+{
+    auto data = safefs::readFile(recordDir(paths), QString::number(uid), 64 * 1024);
+    return data ? login::parseRecord(*data) : QStringList{};
+}
+
+MountOutcome mountLogin(const Paths &paths, const Caller &caller, const login::Request &request, const Runner &run)
+{
+    MountOutcome out;
+    const login::Plan plan = login::planMount(request, caller, currentMounts(paths), paths.mediaBases);
+    if (!plan.ok()) {
+        out.errors = plan.errors;
+        return out;
+    }
+    // Root-only working folder (password files, records), and the lock for the records.
+    if (Status s = safefs::makeDirectories(paths.runDir, 0700, {0, 0}); !s) {
+        out.errors.append(s.error);
+        return out;
+    }
+    if (Status s = safefs::makeDirectories(recordDir(paths), 0700, {0, 0}); !s) {
+        out.errors.append(s.error);
+        return out;
+    }
+    auto held = safefs::lock(paths.runDir, loginLock);
+    if (!held) {
+        out.errors.append(held.error());
+        return out;
+    }
+
+    // The folder.
+    const QString real = paths.mountRoot + request.folder;
+    bool madeFolder = false;
+    if (plan.place == login::Place::Media) {
+        // /run/media (0755 root) and /run/media/<user> (0750 root:<their group>, unless
+        // UDisks made it already), each with its own mode.
+        const QString base = login::mediaBaseOf(request.folder, caller.name, paths.mediaBases);
+        const QString mine = base + QLatin1Char('/') + caller.name;
+        if (Status s = safefs::makeDirectories(paths.mountRoot + base, 0755, {0, 0}); !s) {
+            out.errors.append(s.error);
+            return out;
+        }
+        if (Status s = safefs::makeDirectories(paths.mountRoot + mine, 0750, {0, caller.gid}); !s) {
+            out.errors.append(s.error);
+            return out;
+        }
+        madeFolder = !safefs::exists(real);
+        if (Status s = safefs::makeDirectories(real, 0700, {caller.uid, caller.gid}, &out.createdDirs); !s) {
+            out.errors.append(s.error);
+            return out;
+        }
+    }
+    {
+        auto fd = safefs::openDirectory(real);
+        struct stat st {
+        };
+        if (!fd || ::fstat(fd->get(), &st) != 0) {
+            out.errors.append(QStringLiteral("%1 is not a folder, or is reached through a link.").arg(request.folder));
+            return out;
+        }
+        if (plan.place == login::Place::Home && st.st_uid != caller.uid) {
+            out.errors.append(QStringLiteral("%1 isn't yours: choose a folder you own inside your home folder.").arg(request.folder));
+            return out;
+        }
+        auto empty = safefs::isEmptyDirectory(real);
+        if (!empty || !*empty) {
+            out.errors.append(QStringLiteral("%1 isn't empty: mounting there would hide its files.").arg(request.folder));
+            return out;
+        }
+    }
+
+    // The password, for mount.cifs only, in a root-only file deleted right after.
+    QStringList options = plan.options;
+    QString credName;
+    if (plan.needsCredentials) {
+        credName = QStringLiteral("cred-%1-%2").arg(caller.uid).arg(QRandomGenerator::system()->generate64(), 16, 16, QLatin1Char('0'));
+        QByteArray content = "username=" + request.user.toUtf8() + "\npassword=" + request.password.toUtf8() + "\n";
+        if (!request.domain.isEmpty()) {
+            content += "domain=" + request.domain.toUtf8() + "\n";
+        }
+        const Status s = safefs::writeFileAtomic(paths.runDir, credName, content, 0600, {0, 0});
+        content.fill('\0');
+        if (!s) {
+            out.errors.append(s.error);
+            return out;
+        }
+        options << QStringLiteral("credentials=") + paths.runDir + QLatin1Char('/') + credName;
+    }
+    const CommandResult r =
+        run(kMount, {QStringLiteral("-t"), plan.type, QStringLiteral("-o"), options.join(QLatin1Char(',')), plan.source, request.folder});
+    if (!credName.isEmpty()) {
+        (void)safefs::removeFile(paths.runDir, credName);
+    }
+    if (r.exitCode != 0 || !mounting::mountedAt(currentMounts(paths), request.folder)) {
+        out.errors.append(r.exitCode != 0 && !r.output.isEmpty() ? r.output : QStringLiteral("Nothing was mounted at %1.").arg(request.folder));
+        if (madeFolder) {
+            removeMediaFolder(paths, request.folder);
+        }
+        return out;
+    }
+    QStringList record = loginRecord(paths, caller.uid);
+    if (!record.contains(request.folder)) {
+        record.append(request.folder);
+    }
+    if (Status s = writeRecord(paths, caller.uid, record); !s) {
+        out.errors.append(s.error); // mounted, but it wouldn't be unmounted at logout
+    }
+    return out;
+}
+
+MountOutcome unmountLogin(const Paths &paths, const Caller &caller, const QString &folder, const Runner &run)
+{
+    MountOutcome out;
+    if (const QString e = policy::checkPathSyntax(folder); !e.isEmpty()) {
+        out.errors.append(e);
+        return out;
+    }
+    if (!safefs::exists(recordDir(paths))) {
+        out.errors.append(QStringLiteral("%1 isn't one of your login mounts.").arg(folder));
+        return out;
+    }
+    auto held = safefs::lock(paths.runDir, loginLock);
+    if (!held) {
+        out.errors.append(held.error());
+        return out;
+    }
+    QStringList record = loginRecord(paths, caller.uid);
+    if (!record.contains(folder)) {
+        out.errors.append(QStringLiteral("%1 isn't one of your login mounts.").arg(folder));
+        return out;
+    }
+    const QList<mounts::Mount> now = currentMounts(paths); // mountedAt points into it
+    const auto *m = mounting::mountedAt(now, folder);
+    if (m && !login::isLoginMountType(*m)) {
+        out.errors.append(QStringLiteral("%1 isn't a network share any more.").arg(folder));
+        return out;
+    }
+    if (m) {
+        CommandResult r = run(kUmount, {folder});
+        if (r.exitCode != 0 || mounting::mountedAt(currentMounts(paths), folder)) {
+            out.processes = processesUsing(paths.mountRoot + folder, paths.procRoot);
+            out.errors.append(!out.processes.isEmpty() ? QStringLiteral("%1 is in use by: %2.").arg(folder, out.processes.join(QStringLiteral(", ")))
+                                  : !r.output.isEmpty()  ? r.output
+                                                         : QStringLiteral("Unmounting %1 failed.").arg(folder));
+            return out;
+        }
+    }
+    removeMediaFolder(paths, folder);
+    record.removeAll(folder);
+    if (Status s = writeRecord(paths, caller.uid, record); !s) {
+        out.errors.append(s.error);
+    }
+    return out;
+}
+
+QStringList logoutCleanup(const Paths &paths, uid_t uid, const Runner &run)
+{
+    QStringList log;
+    if (!safefs::exists(recordDir(paths))) {
+        return log;
+    }
+    auto held = safefs::lock(paths.runDir, loginLock);
+    if (!held) {
+        log.append(held.error());
+        return log;
+    }
+    for (const QString &folder : loginRecord(paths, uid)) {
+        const QList<mounts::Mount> now = currentMounts(paths); // mountedAt points into it
+        const auto *m = mounting::mountedAt(now, folder);
+        if (!m) {
+            log.append(QStringLiteral("%1: not mounted any more").arg(folder));
+        } else if (!login::isLoginMountType(*m)) {
+            log.append(QStringLiteral("%1: not a network share any more, left alone").arg(folder));
+            continue;
+        } else if (run(kUmount, {folder}).exitCode == 0) {
+            log.append(QStringLiteral("%1: unmounted").arg(folder));
+        } else {
+            // The person has gone; a program still holding a file there mustn't keep the
+            // share (and their login to it) mounted. Detach it; it goes once that program ends.
+            const bool lazy = run(kUmount, {QStringLiteral("-l"), folder}).exitCode == 0;
+            log.append(QStringLiteral("%1: %2").arg(folder, lazy ? QStringLiteral("in use, detached") : QStringLiteral("could not be unmounted")));
+        }
+        removeMediaFolder(paths, folder);
+    }
+    if (Status s = writeRecord(paths, uid, {}); !s) {
+        log.append(s.error);
+    }
+    return log;
 }
 
 } // namespace anchorage::service

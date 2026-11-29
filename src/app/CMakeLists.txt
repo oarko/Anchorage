@@ -16,6 +16,8 @@ add_library(anchorage_ui STATIC
     infopanel.cpp
     launch.cpp
     launch.h
+    loginmountdialog.cpp
+    loginmountdialog.h
     infopanel.h
     inventorymodel.cpp
     inventorymodel.h

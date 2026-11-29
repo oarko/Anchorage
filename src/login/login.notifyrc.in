@@ -1,0 +1,9 @@
+[Global]
+IconName=@APP_ID@
+Name=@APP_NAME@
+Comment=Mount at Login
+
+[Event/mountFailed]
+Name=A share wasn't mounted at login
+Comment=The wallet was locked, the password was refused, or the share is gone
+Action=Popup

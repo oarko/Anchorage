@@ -27,8 +27,12 @@ Anything marked **[OPEN]** there is not yet agreed: ask the user, don't assume.
   line in `src/app/launch.*`). New versions (SPEC §12b, 2026-11-28): GitHub releases
   API checked by the app (`src/core/updates.*` pure logic, `src/app/updatecheck.*`,
   `DataSource::fetchReleases`), setting `update-check` via `writesettings`; tests
-  `updatestest` and guitest `update*`. Next: "mount on login" for users (KWallet + login
-  agent), then discovery.
+  `updatestest` and guitest `update*`. Mount at login (SPEC §11a, 2026-11-28): helper
+  actions `mountlogin`/`unmountlogin` (`src/core/loginmount.*`, service in fstabservice),
+  `src/login/` (anchorage-login, autostart), `src/helper/logout.cpp` (anchorage-logout, run
+  by a `user@.service` drop-in as root), `src/client/{loginshares,wallet,automount}.*`,
+  `src/app/loginmountdialog.*`; tests `loginmounttest`, guitest `loginShare*`/`driveAtLogin*`,
+  `tests/vm/login.sh` (~10 min). Next: discovery.
   Later: mounting removable drives as the user through UDisks (like Dolphin).
 - Bind entries must carry `x-systemd.requires=<drive>`: `requires-mounts-for` alone binds the
   drive's EMPTY folder from the system disk when the drive has no fstab line (VM, 2026-11-26).
@@ -167,8 +171,11 @@ These come from the user's requirements and apply to every change:
 - Fuzzing: `cmake --preset fuzz && cmake --build --preset fuzz`, then
   `build/fuzz/bin/fstab_fuzzer -max_total_time=300 -max_len=8192 build/fuzz/corpus tests/data fuzz/seeds/fstab` and
   `build/fuzz/bin/policy_fuzzer -max_total_time=300 -max_len=4096 build/fuzz/corpus-policy fuzz/seeds/policy` and
-  `build/fuzz/bin/options_fuzzer -max_total_time=300 -max_len=2048 build/fuzz/corpus-options fuzz/seeds/options`.
-  CI runs each for 1 minute on every push. Keep any crash input that turned out to be a
+  `build/fuzz/bin/options_fuzzer -max_total_time=300 -max_len=2048 build/fuzz/corpus-options fuzz/seeds/options` and
+  `build/fuzz/bin/login_fuzzer -max_total_time=300 -max_len=1024 build/fuzz/corpus-login fuzz/seeds/login`.
+  CI runs each for 1 minute on every push. login_fuzzer found (2026-11-28) that a
+  QRegularExpression `$` also matches before a final newline: validation patterns are
+  wrapped in `QRegularExpression::anchoredPattern`. Keep any crash input that turned out to be a
   harness mistake as a regression seed in `fuzz/seeds/`.
 - **Root-only code paths** (owners of written files and new folders): run
   `tests/docker/run-root-tests.sh [dev|release]`. It builds inside a throwaway

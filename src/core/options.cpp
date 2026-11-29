@@ -238,7 +238,7 @@ Family Catalogue::family(const QString &type) const
         return fs->family;
     }
     // fuse.sshfs, glusterfs, ... count as network; anything else as local.
-    static const QRegularExpression net(QStringLiteral("^(fuse\\.sshfs|sshfs|glusterfs|ceph|9p|davfs|fuse\\.rclone)$"));
+    static const QRegularExpression net(QRegularExpression::anchoredPattern(QStringLiteral("^(fuse\\.sshfs|sshfs|glusterfs|ceph|9p|davfs|fuse\\.rclone)$")));
     return net.match(type).hasMatch() ? Family::Network : Family::Local;
 }
 
@@ -322,7 +322,7 @@ QString checkValue(const Option &option, const std::optional<QString> &value)
     case ValueType::Choice:
         return option.choices.contains(v) ? QString() : QStringLiteral("%1 must be one of: %2.").arg(option.name, option.choices.join(QStringLiteral(", ")));
     case ValueType::Number: {
-        static const QRegularExpression re(QStringLiteral("^-?[0-9]{1,20}$"));
+        static const QRegularExpression re(QRegularExpression::anchoredPattern(QStringLiteral("^-?[0-9]{1,20}$")));
         if (!re.match(v).hasMatch()) {
             return QStringLiteral("%1 must be a whole number.").arg(option.name);
         }
@@ -334,16 +334,16 @@ QString checkValue(const Option &option, const std::optional<QString> &value)
         return {};
     }
     case ValueType::Octal: {
-        static const QRegularExpression re(QStringLiteral("^[0-7]{1,4}$"));
+        static const QRegularExpression re(QRegularExpression::anchoredPattern(QStringLiteral("^[0-7]{1,4}$")));
         return re.match(v).hasMatch() ? QString() : QStringLiteral("%1 must be an octal number such as 022 or 0755.").arg(option.name);
     }
     case ValueType::Size: {
-        static const QRegularExpression re(QStringLiteral("^[0-9]{1,20}([kKmMgGtTpPeE]|%)?$"));
+        static const QRegularExpression re(QRegularExpression::anchoredPattern(QStringLiteral("^[0-9]{1,20}([kKmMgGtTpPeE]|%)?$")));
         return re.match(v).hasMatch() ? QString() : QStringLiteral("%1 must be a size such as 4096, 64k, 2G or 25%.").arg(option.name);
     }
     case ValueType::Seconds: {
         // systemd time span: 90, 10s, 5min, 1h 30min is not possible (no spaces in fstab).
-        static const QRegularExpression re(QStringLiteral("^(infinity|([0-9]+(\\.[0-9]+)?(us|ms|s|sec|m|min|h|hr|d|w)?)+)$"));
+        static const QRegularExpression re(QRegularExpression::anchoredPattern(QStringLiteral("^(infinity|([0-9]+(\\.[0-9]+)?(us|ms|s|sec|m|min|h|hr|d|w)?)+)$")));
         return re.match(v).hasMatch() ? QString() : QStringLiteral("%1 must be a time such as 30, 10s, 5min or 1h.").arg(option.name);
     }
     case ValueType::Path:

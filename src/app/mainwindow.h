@@ -70,6 +70,13 @@ public:
     void showPath(const QString &path); // --show: select what holds the folder; its editor if it's the folder itself
     void setUpDevice(const QString &deviceOrUdi); // --device: /dev/… or a Solid UDI
 
+    // Mount at login (SPEC §11a): the person's own shares, and Plasma's switch for drives.
+    void addLoginShare(const anchorage::login::Request &start); // Connect to Server's "Mount at Login…"
+    void editLoginShare(const QString &id);
+    void mountLoginShare(const QString &id);
+    void stopLoginShare(const QString &id); // stop mounting at login (unmounts it too)
+    void setSelectedDriveAtLogin(bool on);
+
     // New versions (SPEC §12b). Asked once at start-up, of driveadmins and administrators
     // only, while nobody has answered yet; the answer applies to everyone.
     void askAboutUpdates();
@@ -89,6 +96,8 @@ Q_SIGNALS:
     void passwordsMoved(int count);
     void connectOpened(QDialog *dialog);
     void updatesAnswered(bool saved);
+    void loginMountOpened(QDialog *dialog);
+    void loginMountFinished(bool ok);
 
 protected:
     void closeEvent(QCloseEvent *event) override;
@@ -114,7 +123,7 @@ private:
     bool checkWrite(const QByteArray &proposed, bool *confirm, anchorage::policy::Plan *plan);
     void showHelperError(const anchorage::client::Reply &reply, const QString &what);
 
-    enum class Route { None, AsUser, Helper };
+    enum class Route { None, AsUser, Helper, Login };
     struct MountChoices {
         Route mount = Route::None;
         Route unmount = Route::None;
@@ -183,6 +192,7 @@ private:
     QAction *m_mountAction = nullptr;
     QAction *m_unmountAction = nullptr;
     QAction *m_mountAtAction = nullptr;
+    QAction *m_driveAtLoginAction = nullptr; // Plasma's "mount on login" for a removable drive
     QAction *m_removeOrphansAction = nullptr;
     QAction *m_movePasswordsAction = nullptr;
     QAction *m_connectAction = nullptr;

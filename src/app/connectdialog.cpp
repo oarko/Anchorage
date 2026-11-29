@@ -109,6 +109,17 @@ ConnectDialog::ConnectDialog(DataSource *source, bool canMountAt, QWidget *paren
     m_mountAt->setObjectName(QStringLiteral("connect.mountAt"));
     m_mountAt->setIcon(QIcon::fromTheme(QStringLiteral("media-mount")));
     m_mountAt->setVisible(canMountAt);
+    m_atLogin = buttons->addButton(i18n("Mount at Login…"), QDialogButtonBox::ActionRole);
+    m_atLogin->setObjectName(QStringLiteral("connect.atLogin"));
+    m_atLogin->setIcon(QIcon::fromTheme(QStringLiteral("system-log-out"), QIcon::fromTheme(QStringLiteral("media-mount"))));
+    m_atLogin->setToolTip(i18n("Mount it for you, in your own folder, every time you log in. The password is kept in your wallet."));
+    m_atLogin->setVisible(false);
+    connect(m_atLogin, &QPushButton::clicked, this, [this] {
+        if (const auto c = current(); c && onMountAtLogin) {
+            onMountAtLogin(*c);
+            accept();
+        }
+    });
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
     connect(m_add, &QPushButton::clicked, this, [this] {
         if (const auto c = current(); c && onAddToFstab) {
@@ -199,7 +210,10 @@ void ConnectDialog::preset(const shares::ShareUrl &url, Goal goal)
     m_wantPath = url.path;
     m_wantProtocol = url.address.protocol;
     m_goal = goal;
-    QPushButton *main = goal == Goal::MountAt && m_canMountAt ? m_mountAt : goal == Goal::None ? nullptr : m_add;
+    QPushButton *main = goal == Goal::MountAt && m_canMountAt  ? m_mountAt
+        : goal == Goal::MountAtLogin && m_canLogin             ? m_atLogin
+        : goal == Goal::None                                   ? nullptr
+                                                               : m_add;
     if (main) {
         m_listButton->setDefault(false);
         main->setDefault(true);
@@ -245,6 +259,9 @@ void ConnectDialog::selectWanted(const QStringList &notes)
     if (m_goal == Goal::MountAt && !m_canMountAt) {
         text.append(i18n("Mount At… needs an administrator or a member of driveadmins; you can add it to fstab instead."));
     }
+    if (m_goal == Goal::MountAtLogin && !m_canLogin) {
+        text.append(i18n("Mount at Login needs membership of netmount or driveadmins; you can add it to fstab instead."));
+    }
     m_status->setText(text.join(QLatin1Char('\n')));
     m_wantPath.clear(); // done: later listings don't jump back
 }
@@ -273,7 +290,20 @@ std::optional<ConnectDialog::Choice> ConnectDialog::current() const
     } else {
         c.nfsVersions = m_nfsVersions;
     }
+    c.protocol = protocol;
+    c.server = m_host;
+    c.share = share.name + sub;
+    if (protocol == shares::Protocol::Smb && c.share.startsWith(QLatin1Char('/'))) {
+        c.share = c.share.mid(1);
+    }
     return c;
+}
+
+void ConnectDialog::setCanMountAtLogin(bool can)
+{
+    m_canLogin = can;
+    m_atLogin->setVisible(can);
+    updateButtons();
 }
 
 void ConnectDialog::updateButtons()
@@ -281,4 +311,5 @@ void ConnectDialog::updateButtons()
     const bool chosen = current().has_value();
     m_add->setEnabled(chosen);
     m_mountAt->setEnabled(chosen && m_canMountAt);
+    m_atLogin->setEnabled(chosen && m_canLogin);
 }
