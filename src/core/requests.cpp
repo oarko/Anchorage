@@ -30,6 +30,11 @@ const QString kServer = QStringLiteral("server");
 const QString kUser = QStringLiteral("user");
 const QString kPassword = QStringLiteral("password");
 const QString kDomain = QStringLiteral("domain");
+const QString kProtocol = QStringLiteral("protocol");
+const QString kShare = QStringLiteral("share");
+const QString kFolder = QStringLiteral("folder");
+const QString kReadOnly = QStringLiteral("readOnly");
+const QString kVersion = QStringLiteral("version");
 
 // Every key present, nothing else.
 QString checkKeys(const QVariantMap &args, const QStringList &required, const QStringList &optional = {})
@@ -68,7 +73,7 @@ Result<WriteFstab> decodeWriteFstab(const QVariantMap &args)
     w.content = args[kContent].toByteArray();
     w.confirmProtected = args[kConfirm].toBool();
     w.createMountPoints = args[kCreate].toBool();
-    static const QRegularExpression hex(QStringLiteral("^[0-9a-f]{64}$"));
+    static const QRegularExpression hex(QRegularExpression::anchoredPattern(QStringLiteral("^[0-9a-f]{64}$")));
     if (!hex.match(QString::fromLatin1(w.baselineFingerprint)).hasMatch()) {
         return R::failure(QStringLiteral("The file fingerprint is malformed."));
     }
@@ -231,6 +236,51 @@ Result<Credentials> decodeCredentials(const QVariantMap &args)
         }
     }
     return Credentials{args[kServer].toString(), args[kUser].toString(), args[kPassword].toString(), args[kDomain].toString()};
+}
+
+Result<login::Request> decodeLoginMount(const QVariantMap &args)
+{
+    using R = Result<login::Request>;
+    const QStringList keys = {kProtocol, kServer, kShare, kFolder, kUser, kPassword, kDomain, kReadOnly, kVersion};
+    if (const QString e = checkKeys(args, keys); !e.isEmpty()) {
+        return R::failure(e);
+    }
+    for (const QString &k : keys) {
+        if (!is(args[k], k == kReadOnly ? QMetaType::Bool : QMetaType::QString)) {
+            return R::failure(QStringLiteral("Request fields have the wrong type."));
+        }
+    }
+    login::Request r;
+    const QString protocol = args[kProtocol].toString();
+    if (protocol == QLatin1String("smb")) {
+        r.protocol = login::Protocol::Smb;
+    } else if (protocol == QLatin1String("nfs")) {
+        r.protocol = login::Protocol::Nfs;
+    } else {
+        return R::failure(QStringLiteral("The protocol must be smb or nfs."));
+    }
+    r.server = args[kServer].toString();
+    r.share = args[kShare].toString();
+    r.folder = args[kFolder].toString();
+    r.user = args[kUser].toString();
+    r.password = args[kPassword].toString();
+    r.domain = args[kDomain].toString();
+    r.readOnly = args[kReadOnly].toBool();
+    r.version = args[kVersion].toString();
+    return r; // the rules are checked by login::planMount, in the helper
+}
+
+QVariantMap encodeLoginMount(const login::Request &r)
+{
+    return {{kProtocol, r.protocol == login::Protocol::Smb ? QStringLiteral("smb") : QStringLiteral("nfs")},
+            {kServer, r.server},
+            {kShare, r.share},
+            {kFolder, r.folder},
+            {kUser, r.user},
+            {kPassword, r.password},
+            {kDomain, r.domain},
+            {kReadOnly, r.readOnly},
+            {kVersion, r.version}};
 }
 
 QVariantMap encodeCredentials(const Credentials &c)

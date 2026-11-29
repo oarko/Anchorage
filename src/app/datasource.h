@@ -6,6 +6,8 @@
 #include "clienttools.h"
 #include "helperclient.h"
 #include "shares.h"
+#include "loginshares.h"
+#include "wallet.h"
 #include "requests.h"
 #include "settings.h"
 #include "verify.h"
@@ -45,6 +47,8 @@ struct Snapshot {
     anchorage::Caller me;
     QList<Account> accounts; // regular user accounts (UID 1000-59999 with a login shell)
     anchorage::settings::Settings settings; // /etc/anchorage/config
+    QList<anchorage::loginshares::Share> logins; // the person's own login mounts (SPEC §11a)
+    QString mediaBase; // /run/media or /media
 };
 
 // What a server offers (Connect to Server, SPEC §11).
@@ -91,6 +95,19 @@ public:
     virtual void userMount(const QString &mountPoint, bool mount, Done done) = 0;
     // findmnt --verify on a proposed file (SPEC §9 "Validate before writing").
     virtual QList<anchorage::verify::Finding> verify(const QByteArray &content) = 0;
+    // Mount at login (SPEC §11a). The list and the passwords are the person's own (their
+    // config and their wallet); mounting goes through the helper without a password.
+    virtual void mountLogin(const anchorage::login::Request &request, QWidget *window, Done done) = 0;
+    virtual void unmountLogin(const QString &folder, QWidget *window, Done done) = 0;
+    virtual anchorage::loginshares::Share saveLoginShare(const anchorage::loginshares::Share &share) = 0;
+    virtual void removeLoginShare(const QString &id) = 0;
+    virtual anchorage::wallet::Password readPassword(const QString &server, const QString &user, QWidget *window) = 0;
+    virtual bool storePassword(const QString &server, const QString &user, const QString &password, QWidget *window) = 0;
+    virtual void forgetPassword(const QString &server, const QString &user, QWidget *window) = 0;
+    // Plasma's per-drive "mount on login" (removable drives, SPEC §11a 1A/8A).
+    virtual bool driveAtLogin(const QString &devicePath) = 0;
+    virtual void setDriveAtLogin(const QString &devicePath, bool on, const QString &name) = 0;
+
     // GitHub's list of releases (SPEC §12b), the raw JSON. `done` runs once.
     using ReleasesDone = std::function<void(const anchorage::Result<QByteArray> &)>;
     virtual void fetchReleases(ReleasesDone done) = 0;
@@ -127,6 +144,15 @@ public:
     void installTool(anchorage::clienttools::Protocol protocol, InstallDone done) override;
     QList<anchorage::verify::Finding> verify(const QByteArray &content) override;
     void fetchReleases(ReleasesDone done) override;
+    void mountLogin(const anchorage::login::Request &request, QWidget *window, Done done) override;
+    void unmountLogin(const QString &folder, QWidget *window, Done done) override;
+    anchorage::loginshares::Share saveLoginShare(const anchorage::loginshares::Share &share) override;
+    void removeLoginShare(const QString &id) override;
+    anchorage::wallet::Password readPassword(const QString &server, const QString &user, QWidget *window) override;
+    bool storePassword(const QString &server, const QString &user, const QString &password, QWidget *window) override;
+    void forgetPassword(const QString &server, const QString &user, QWidget *window) override;
+    bool driveAtLogin(const QString &devicePath) override;
+    void setDriveAtLogin(const QString &devicePath, bool on, const QString &name) override;
 
 private:
     void watchFiles();

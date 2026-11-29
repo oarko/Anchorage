@@ -20,8 +20,8 @@ namespace
 {
 bool validHost(const QString &h)
 {
-    static const QRegularExpression name(QStringLiteral("^[A-Za-z0-9](?:[A-Za-z0-9._-]{0,251}[A-Za-z0-9])?$"));
-    static const QRegularExpression v6(QStringLiteral("^\\[[0-9A-Fa-f:.]{2,45}\\]$"));
+    static const QRegularExpression name(QRegularExpression::anchoredPattern(QStringLiteral("^[A-Za-z0-9](?:[A-Za-z0-9._-]{0,251}[A-Za-z0-9])?$")));
+    static const QRegularExpression v6(QRegularExpression::anchoredPattern(QStringLiteral("^\\[[0-9A-Fa-f:.]{2,45}\\]$")));
     return name.match(h).hasMatch() || v6.match(h).hasMatch();
 }
 } // namespace
@@ -248,7 +248,7 @@ Result<ShareUrl> parseShareUrl(const QString &text)
     using R = Result<ShareUrl>;
     QString t = text.trimmed();
     // Dolphin's Network view: network:/smb-share://host/ or network:/nfs-share://… style.
-    static const QRegularExpression wrapped(QStringLiteral("^network:/+[a-z]+-[a-z]+:(//.*)$"), QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression wrapped(QRegularExpression::anchoredPattern(QStringLiteral("^network:/+[a-z]+-[a-z]+:(//.*)$")), QRegularExpression::CaseInsensitiveOption);
     if (const auto m = wrapped.match(t); m.hasMatch()) {
         const QString scheme = t.contains(QLatin1String("nfs"), Qt::CaseInsensitive) ? QStringLiteral("nfs:") : QStringLiteral("smb:");
         t = scheme + m.captured(1);

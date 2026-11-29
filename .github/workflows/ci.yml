@@ -26,7 +26,7 @@ jobs:
           DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
             build-essential cmake ninja-build extra-cmake-modules \
             qt6-base-dev qt6-tools-dev \
-            libkf6coreaddons-dev libkf6i18n-dev libkf6xmlgui-dev libkf6widgetsaddons-dev libkf6auth-dev libkf6itemviews-dev libkf6colorscheme-dev libkf6solid-dev libkf6dbusaddons-dev pkg-config libsmbclient-dev \
+            libkf6coreaddons-dev libkf6i18n-dev libkf6xmlgui-dev libkf6widgetsaddons-dev libkf6auth-dev libkf6itemviews-dev libkf6colorscheme-dev libkf6solid-dev libkf6dbusaddons-dev libkf6wallet-dev libkf6notifications-dev pkg-config libsmbclient-dev \
             appstream
 
       - name: Configure
@@ -63,7 +63,7 @@ jobs:
           DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
             build-essential cmake ninja-build extra-cmake-modules clang libclang-rt-dev \
             qt6-base-dev qt6-tools-dev \
-            libkf6coreaddons-dev libkf6i18n-dev libkf6xmlgui-dev libkf6widgetsaddons-dev libkf6auth-dev libkf6itemviews-dev libkf6colorscheme-dev libkf6solid-dev libkf6dbusaddons-dev pkg-config libsmbclient-dev
+            libkf6coreaddons-dev libkf6i18n-dev libkf6xmlgui-dev libkf6widgetsaddons-dev libkf6auth-dev libkf6itemviews-dev libkf6colorscheme-dev libkf6solid-dev libkf6dbusaddons-dev libkf6wallet-dev libkf6notifications-dev pkg-config libsmbclient-dev
 
       - name: Build fuzzers
         run: |
@@ -84,6 +84,11 @@ jobs:
         run: |
           mkdir -p corpus-options
           build/fuzz/bin/options_fuzzer -max_total_time=60 -max_len=2048 corpus-options fuzz/seeds/options
+
+      - name: Fuzz the mount-at-login rules (1 minute)
+        run: |
+          mkdir -p corpus-login
+          build/fuzz/bin/login_fuzzer -max_total_time=60 -max_len=1024 corpus-login fuzz/seeds/login
 
       - name: Keep crash inputs
         if: failure()

@@ -131,6 +131,10 @@ QString actionId(Action action)
         return prefix + QStringLiteral("unmount");
     case Action::WriteCredentials:
         return prefix + QStringLiteral("writecredentials");
+    case Action::MountLogin:
+        return prefix + QStringLiteral("mountlogin");
+    case Action::UnmountLogin:
+        return prefix + QStringLiteral("unmountlogin");
     }
     return {};
 }

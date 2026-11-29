@@ -111,7 +111,7 @@ QList<Entry> entriesOf(const fstab::File &f)
 const QRegularExpression &sharedMountPointRe()
 {
     // /mnt/<one folder>: letters, digits, space, . _ - ; not "." or "..".
-    static const QRegularExpression re(QStringLiteral("^/mnt/(?!\\.{1,2}$)[\\p{L}\\p{N} ._-]{1,64}$"));
+    static const QRegularExpression re(QRegularExpression::anchoredPattern(QStringLiteral("^/mnt/(?!\\.{1,2}$)[\\p{L}\\p{N} ._-]{1,64}$")));
     return re;
 }
 } // namespace
@@ -370,8 +370,8 @@ SharedMountPlan planSharedMount(const Entry &requested, const Caller &caller, QB
         fail(QStringLiteral("Shared mounts go directly inside /mnt, e.g. /mnt/games."));
     }
 
-    static const QRegularExpression smbSpec(QStringLiteral("^//[^/\\s]+/[^\\s]+$"));
-    static const QRegularExpression nfsSpec(QStringLiteral("^([^:/\\s\\[\\]]+|\\[[0-9A-Fa-f:.]+\\]):/[^\\s]*$"));
+    static const QRegularExpression smbSpec(QRegularExpression::anchoredPattern(QStringLiteral("^//[^/\\s]+/[^\\s]+$")));
+    static const QRegularExpression nfsSpec(QRegularExpression::anchoredPattern(QStringLiteral("^([^:/\\s\\[\\]]+|\\[[0-9A-Fa-f:.]+\\]):/[^\\s]*$")));
     const bool smb = requested.type == QLatin1String("cifs") || requested.type == QLatin1String("smb3");
     // Shares may contain spaces; check the shape with spaces removed.
     QString shape = requested.spec;
@@ -403,7 +403,7 @@ SharedMountPlan planSharedMount(const Entry &requested, const Caller &caller, QB
         QStringLiteral("nconnect"), QStringLiteral("noac"), QStringLiteral("actimeo"), QStringLiteral("lookupcache"),
         QStringLiteral("nolock"), QStringLiteral("port"),
     };
-    static const QRegularExpression simpleValue(QStringLiteral("^[A-Za-z0-9._:+-]{0,64}$"));
+    static const QRegularExpression simpleValue(QRegularExpression::anchoredPattern(QStringLiteral("^[A-Za-z0-9._:+-]{0,64}$")));
 
     QStringList options;
     for (const QString &opt : requested.options) {

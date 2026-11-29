@@ -317,6 +317,28 @@ int main(int argc, char *argv[])
     } else if (cmd == QLatin1String("save-login") && args.size() >= 4) {
         action = QStringLiteral("writecredentials");
         request = requests::encodeCredentials({args.at(2), args.at(3), envPassword, args.size() >= 5 && !args.at(4).startsWith(QLatin1String("--")) ? args.at(4) : QString()});
+    } else if (cmd == QLatin1String("mount-login") && args.size() >= 6) {
+        // mount-login <smb|nfs> <server> <share> <folder> [user] [--ro] [--vers=X]; password from the environment
+        action = QStringLiteral("mountlogin");
+        login::Request r;
+        r.protocol = args.at(2) == QLatin1String("nfs") ? login::Protocol::Nfs : login::Protocol::Smb;
+        r.server = args.at(3);
+        r.share = args.at(4);
+        r.folder = args.at(5);
+        if (args.size() >= 7 && !args.at(6).startsWith(QLatin1String("--"))) {
+            r.user = args.at(6);
+            r.password = envPassword;
+        }
+        r.readOnly = args.contains(QLatin1String("--ro"));
+        for (const QString &a : args) {
+            if (a.startsWith(QLatin1String("--vers="))) {
+                r.version = a.mid(7);
+            }
+        }
+        request = requests::encodeLoginMount(r);
+    } else if (cmd == QLatin1String("unmount-login") && args.size() >= 3) {
+        action = QStringLiteral("unmountlogin");
+        request = requests::encodeMountPoint(args.at(2));
     } else if (cmd == QLatin1String("restore")) {
         action = QStringLiteral("restorebackup");
         request = requests::encodeRestore({args.at(2), confirm});
@@ -333,7 +355,9 @@ int main(int argc, char *argv[])
                                                     {QStringLiteral("mountentry"), client::Action::MountEntry},
                                                     {QStringLiteral("mounttemporary"), client::Action::MountTemporary},
                                                     {QStringLiteral("unmount"), client::Action::Unmount},
-                                                    {QStringLiteral("writecredentials"), client::Action::WriteCredentials}};
+                                                    {QStringLiteral("writecredentials"), client::Action::WriteCredentials},
+                                                    {QStringLiteral("mountlogin"), client::Action::MountLogin},
+                                                    {QStringLiteral("unmountlogin"), client::Action::UnmountLogin}};
     const client::Reply reply = client::runBlocking(actions.value(action), request);
     if (!reply.ok()) {
         QString message = reply.message;

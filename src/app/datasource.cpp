@@ -11,6 +11,8 @@
 
 #include <Solid/DeviceNotifier>
 
+#include "automount.h"
+
 #include <QFile>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
@@ -135,6 +137,8 @@ Snapshot SystemDataSource::load()
     }
     s.accounts = regularAccounts();
     s.settings = service::readSettings(service::systemPaths());
+    s.logins = loginshares::load();
+    s.mediaBase = loginshares::mediaBase(s.me.name);
     return s;
 }
 
@@ -322,4 +326,49 @@ void SystemDataSource::fetchReleases(ReleasesDone done)
         }
         done(reply->read(maxSize));
     });
+}
+
+void SystemDataSource::mountLogin(const login::Request &request, QWidget *window, Done done)
+{
+    client::run(client::Action::MountLogin, requests::encodeLoginMount(request), windowOf(window), this, std::move(done));
+}
+
+void SystemDataSource::unmountLogin(const QString &folder, QWidget *window, Done done)
+{
+    client::run(client::Action::UnmountLogin, requests::encodeMountPoint(folder), windowOf(window), this, std::move(done));
+}
+
+loginshares::Share SystemDataSource::saveLoginShare(const loginshares::Share &share)
+{
+    return loginshares::put(share);
+}
+
+void SystemDataSource::removeLoginShare(const QString &id)
+{
+    loginshares::remove(id);
+}
+
+wallet::Password SystemDataSource::readPassword(const QString &server, const QString &user, QWidget *window)
+{
+    return wallet::read(server, user, window ? window->window()->winId() : 0);
+}
+
+bool SystemDataSource::storePassword(const QString &server, const QString &user, const QString &password, QWidget *window)
+{
+    return wallet::store(server, user, password, window ? window->window()->winId() : 0);
+}
+
+void SystemDataSource::forgetPassword(const QString &server, const QString &user, QWidget *window)
+{
+    wallet::forget(server, user, window ? window->window()->winId() : 0);
+}
+
+bool SystemDataSource::driveAtLogin(const QString &devicePath)
+{
+    return automount::atLogin(automount::udiFor(devicePath));
+}
+
+void SystemDataSource::setDriveAtLogin(const QString &devicePath, bool on, const QString &name)
+{
+    automount::setAtLogin(automount::udiFor(devicePath), on, name);
 }

@@ -39,6 +39,8 @@ add_library(anchorage_core STATIC
     secrets.h
     settings.cpp
     settings.h
+    loginmount.cpp
+    loginmount.h
     updates.cpp
     updates.h
     safefs.h

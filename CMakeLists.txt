@@ -79,6 +79,9 @@ find_package(KF6 ${KF_MIN_VERSION} REQUIRED COMPONENTS
     ColorScheme
     Solid
     DBusAddons # one window: KDBusService (SPEC §12)
+    Wallet # passwords of login mounts (SPEC §11a)
+    Notifications # anchorage-login (SPEC §11a)
+    Config
 )
 # Later phases add: KIO, Wallet, DNSSD, libsmbclient.
 

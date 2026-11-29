@@ -55,3 +55,15 @@ Name=Save a login for a network share
 Description=Saving a login for a network share requires authentication
 Policy=auth_admin
 Persistence=session
+
+[@APP_ID@.mountlogin]
+Name=Mount your network share at login
+Description=Mounting a network share at login requires authentication
+Policy=auth_admin
+Persistence=session
+
+[@APP_ID@.unmountlogin]
+Name=Unmount your network share mounted at login
+Description=Unmounting a network share mounted at login requires authentication
+Policy=auth_admin
+Persistence=session

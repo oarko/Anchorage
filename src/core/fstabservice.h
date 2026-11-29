@@ -3,6 +3,7 @@
 
 #include "caller.h"
 #include "fstab.h"
+#include "loginmount.h"
 #include "settings.h"
 
 #include <QByteArray>
@@ -30,6 +31,10 @@ struct Paths {
     QString configName = QStringLiteral("config"); // settings file inside configDir
     QString mountInfo = QStringLiteral("/proc/self/mountinfo"); // what is mounted now
     QString procRoot = QStringLiteral("/proc"); // for finding programs using a drive
+    // Mount at login (SPEC §11a): root-only folder for temporary password files and the
+    // record of each person's login mounts, and where UDisks mounts (/run/media or /media).
+    QString runDir;
+    QStringList mediaBases; // login::mediaBases() on a real system
 };
 Paths systemPaths();
 
@@ -90,6 +95,21 @@ MountOutcome unmount(const Paths &paths, const Caller &caller, const QString &mo
 // binds, then the drive), each checked by the same rules, stopping at the first failure.
 MountOutcome mountEntries(const Paths &paths, const Caller &caller, const QStringList &mountPoints, const Runner &run);
 MountOutcome unmountAll(const Paths &paths, const Caller &caller, const QStringList &mountPoints, bool confirmSystem, const Runner &run);
+
+// ---- Mount at login (SPEC §11a) --------------------------------------------------------
+
+// Mounts a person's own share (planned by login::planMount). An SMB password goes into a
+// root-only file in runDir for mount.cifs and is deleted straight after. On success the
+// folder is added to the person's record (runDir/login/<uid>).
+MountOutcome mountLogin(const Paths &paths, const Caller &caller, const login::Request &request, const Runner &run);
+// Unmounts one of the person's login mounts; only folders in their record.
+MountOutcome unmountLogin(const Paths &paths, const Caller &caller, const QString &folder, const Runner &run);
+// When the person's last session has ended (anchorage-logout, run by systemd as root):
+// unmounts everything in their record that is still a network mount, then forgets it.
+// Returns one line per folder, for the journal.
+QStringList logoutCleanup(const Paths &paths, uid_t uid, const Runner &run);
+// The folders in the person's record.
+QStringList loginRecord(const Paths &paths, uid_t uid);
 
 // Names of the programs with a file, folder or working directory on the file system
 // mounted at `path` (sorted, no duplicates). Reads `procRoot` (/proc).

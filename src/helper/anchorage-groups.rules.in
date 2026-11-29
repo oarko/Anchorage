@@ -12,6 +12,17 @@ polkit.addRule(function (action, subject) {
     var full = shared || name === "writefstab" || name === "restorebackup" || name === "writesettings"
         || name === "mountentry" || name === "mounttemporary" || name === "unmount";
 
+    // Mount at login (SPEC §11a): no password at all, so the login program can mount a
+    // person's own shares while they log in. Only these two actions, only these groups;
+    // the helper checks the folder, server and options of every request itself.
+    if (name === "mountlogin" || name === "unmountlogin") {
+        if (subject.isInGroup("@NETMOUNT_GROUP@") || subject.isInGroup("@DRIVEADMIN_GROUP@")
+            || subject.isInGroup("sudo") || subject.isInGroup("wheel") || subject.isInGroup("admin")) {
+            return polkit.Result.YES;
+        }
+        return polkit.Result.NOT_HANDLED;
+    }
+
     if (full && subject.isInGroup("@DRIVEADMIN_GROUP@")) {
         return polkit.Result.AUTH_SELF_KEEP;
     }

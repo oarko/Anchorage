@@ -174,6 +174,40 @@ public Q_SLOTS: // NOLINT(readability-redundant-access-specifiers): moc needs it
         return r;
     }
 
+    // Mount at login (SPEC §11a): the person's own login program asks, without a password
+    // for netmount, driveadmins and administrators; everything is checked here again.
+    ActionReply mountlogin(const QVariantMap &args)
+    {
+        const auto request = requests::decodeLoginMount(args);
+        if (!request) {
+            return error(request.error());
+        }
+        const auto caller = who();
+        if (!caller) {
+            return error(caller.error());
+        }
+        log("mountlogin", *caller, QStringLiteral("%1 %2 at %3").arg(request->server, request->share, request->folder)); // never the password
+        const service::MountOutcome out = service::mountLogin(service::systemPaths(), *caller, *request, service::systemRunner());
+        if (!out.ok()) {
+            return error(out.errors.join(QLatin1Char('\n')), {request->password});
+        }
+        return mountReply(out);
+    }
+
+    ActionReply unmountlogin(const QVariantMap &args)
+    {
+        const auto folder = requests::decodeMountPoint(args);
+        if (!folder) {
+            return error(folder.error());
+        }
+        const auto caller = who();
+        if (!caller) {
+            return error(caller.error());
+        }
+        log("unmountlogin", *caller, *folder);
+        return mountReply(service::unmountLogin(service::systemPaths(), *caller, *folder, service::systemRunner()));
+    }
+
 private:
     static inline QtMessageHandler previousHandler = nullptr;
     static inline bool handlerInstalled = false;

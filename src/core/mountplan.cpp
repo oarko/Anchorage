@@ -48,11 +48,11 @@ bool isAcceptableSource(const QString &spec, bool network)
 {
     if (network) {
         // //server/share[/path] or server:/path; no leading '-' anywhere it could be an option.
-        static const QRegularExpression smb(QStringLiteral("^//[A-Za-z0-9._\\[\\]:-]+/[^\\s]+$"));
-        static const QRegularExpression nfs(QStringLiteral("^[A-Za-z0-9._\\[\\]:-]*[A-Za-z0-9\\]]:/[^\\s]*$"));
+        static const QRegularExpression smb(QRegularExpression::anchoredPattern(QStringLiteral("^//[A-Za-z0-9._\\[\\]:-]+/[^\\s]+$")));
+        static const QRegularExpression nfs(QRegularExpression::anchoredPattern(QStringLiteral("^[A-Za-z0-9._\\[\\]:-]*[A-Za-z0-9\\]]:/[^\\s]*$")));
         return !spec.startsWith(QLatin1Char('-')) && (smb.match(spec).hasMatch() || nfs.match(spec).hasMatch());
     }
-    static const QRegularExpression tag(QStringLiteral("^(UUID|LABEL|PARTUUID|PARTLABEL)=[^\\s]+$"));
+    static const QRegularExpression tag(QRegularExpression::anchoredPattern(QStringLiteral("^(UUID|LABEL|PARTUUID|PARTLABEL)=[^\\s]+$")));
     if (tag.match(spec).hasMatch()) {
         return true;
     }

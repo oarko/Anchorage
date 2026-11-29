@@ -14,6 +14,8 @@
 #include "backupspage.h"
 #include "launch.h"
 #include "updatecheck.h"
+#include "loginmountdialog.h"
+#include <QInputDialog>
 #include "config-anchorage.h"
 #include <KConfigGroup>
 #include <KSharedConfig>
@@ -50,6 +52,7 @@
 #include <QStatusBar>
 #include <QTest>
 #include <QTimer>
+#include <QSet>
 
 #include <algorithm>
 #include <functional>
@@ -90,12 +93,15 @@ public:
         s.mounts += mountedNow;
         s.backups = m_backupNames;
         s.me.name = m_user;
+        s.me.home = QStringLiteral("/home/") + m_user;
         s.me.sudo = m_admin;
         s.me.driveAdmin = m_admin;
         s.me.uid = 1000;
         s.me.gid = 1000;
         s.accounts = {{1000, 1000, m_user, m_fullName}, {1001, 1001, QStringLiteral("anna"), QString()}};
         s.settings = settings;
+        s.logins = logins;
+        s.mediaBase = QStringLiteral("/run/media");
         return s;
     }
     QByteArray readBackup(const QString &name) override { return m_backups.value(name); }
@@ -297,6 +303,95 @@ public:
     }
     QByteArray releasesJson;
     int releaseFetches = 0;
+
+    // Mount at login (SPEC §11a): the helper, the person's list and their wallet, faked.
+    void mountLogin(const login::Request &request, QWidget *, Done done) override
+    {
+        loginMounts.append(request);
+        client::Reply r;
+        r.status = nextStatus;
+        if (r.ok()) {
+            mountedNow.append({request.protocol == login::Protocol::Smb ? QStringLiteral("//%1/%2").arg(request.server, request.share)
+                                                                        : request.server + QLatin1Char(':') + request.share,
+                               request.folder, request.protocol == login::Protocol::Smb ? QStringLiteral("cifs") : QStringLiteral("nfs"),
+                               QStringLiteral("/"), QStringLiteral("rw")});
+        } else {
+            r.message = QStringLiteral("mount error(13): Permission denied");
+        }
+        done(r);
+    }
+    void unmountLogin(const QString &folder, QWidget *, Done done) override
+    {
+        loginUnmounts.append(folder);
+        mountedNow.erase(std::remove_if(mountedNow.begin(), mountedNow.end(),
+                                        [&folder](const mounts::Mount &m) {
+                                            return m.target == folder;
+                                        }),
+                         mountedNow.end());
+        client::Reply r;
+        r.status = client::Reply::Status::Ok;
+        done(r);
+    }
+    loginshares::Share saveLoginShare(const loginshares::Share &share) override
+    {
+        loginshares::Share stored = share;
+        stored.request.password.clear();
+        if (stored.id.isEmpty()) {
+            stored.id = QStringLiteral("id%1").arg(logins.size() + 1);
+        }
+        const auto it = std::find_if(logins.begin(), logins.end(), [&](const loginshares::Share &x) {
+            return x.id == stored.id;
+        });
+        if (it != logins.end()) {
+            *it = stored;
+        } else {
+            logins.append(stored);
+        }
+        return stored;
+    }
+    void removeLoginShare(const QString &id) override
+    {
+        logins.erase(std::remove_if(logins.begin(), logins.end(),
+                                    [&id](const loginshares::Share &x) {
+                                        return x.id == id;
+                                    }),
+                     logins.end());
+    }
+    wallet::Password readPassword(const QString &server, const QString &user, QWidget *) override
+    {
+        if (!walletOpen) {
+            return {wallet::Status::Unavailable, QString()};
+        }
+        const QString key = wallet::key(server, user);
+        return walletPasswords.contains(key) ? wallet::Password{wallet::Status::Ok, walletPasswords.value(key)}
+                                             : wallet::Password{wallet::Status::NotSaved, QString()};
+    }
+    bool storePassword(const QString &server, const QString &user, const QString &password, QWidget *) override
+    {
+        if (walletOpen) {
+            walletPasswords.insert(wallet::key(server, user), password);
+        }
+        return walletOpen;
+    }
+    void forgetPassword(const QString &server, const QString &user, QWidget *) override
+    {
+        walletPasswords.remove(wallet::key(server, user));
+    }
+    bool driveAtLogin(const QString &devicePath) override { return drivesAtLogin.contains(devicePath); }
+    void setDriveAtLogin(const QString &devicePath, bool on, const QString &) override
+    {
+        if (on) {
+            drivesAtLogin.insert(devicePath);
+        } else {
+            drivesAtLogin.remove(devicePath);
+        }
+    }
+    QList<login::Request> loginMounts;
+    QStringList loginUnmounts;
+    QList<loginshares::Share> logins;
+    bool walletOpen = true;
+    QHash<QString, QString> walletPasswords;
+    QSet<QString> drivesAtLogin;
 
     QList<shares::Share> smbShares = {{QStringLiteral("test_share"), QString()}, {QStringLiteral("Media"), QStringLiteral("films")}};
     QList<shares::Share> nfsExports = {{QStringLiteral("/mnt/NAS_Pool/TVshows"), QStringLiteral("*")}};
@@ -1159,6 +1254,168 @@ private Q_SLOTS:
         w2.showSettings();
         QVERIFY(!dlg->findChild<QComboBox *>(QStringLiteral("settings.updateCheck"))->isEnabled());
         dlg->reject();
+    }
+
+    // ---- Mount at login (SPEC §11a) ------------------------------------------------------
+
+    void loginShareAddMountAndStop()
+    {
+        auto *src = new FixtureSource(true);
+        MainWindow w(src);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        login::Request start;
+        start.protocol = login::Protocol::Smb;
+        start.server = QStringLiteral("nas.local");
+        start.share = QStringLiteral("Media");
+        start.user = QStringLiteral("oarko");
+        start.password = QStringLiteral("pa ss");
+        start.folder = QStringLiteral("/run/media/oarko/Media");
+        QDialog *dlg = nullptr;
+        connect(&w, &MainWindow::loginMountOpened, this, [&dlg](QDialog *d) { dlg = d; });
+        QSignalSpy finished(&w, &MainWindow::loginMountFinished);
+        w.addLoginShare(start);
+        QVERIFY(dlg);
+        QVERIFY(dlg->findChild<QRadioButton *>(QStringLiteral("loginMount.inMedia"))->isChecked());
+        QCOMPARE(dlg->findChild<QLineEdit *>(QStringLiteral("loginMount.name"))->text(), QStringLiteral("Media"));
+        QCOMPARE(dlg->findChild<QLineEdit *>(QStringLiteral("loginMount.password"))->text(), QStringLiteral("pa ss"));
+        dlg->findChild<QCheckBox *>(QStringLiteral("loginMount.readOnly"))->setChecked(true);
+        screenshot(*dlg, QStringLiteral("login-mount"));
+        dlg->accept();
+        QCOMPARE(finished.count(), 1);
+        // Saved: the list (no password), the wallet (the password), and mounted right away.
+        QCOMPARE(src->logins.size(), 1);
+        QVERIFY(src->logins.first().request.password.isEmpty());
+        QVERIFY(src->logins.first().request.readOnly);
+        QCOMPARE(src->walletPasswords.value(wallet::key(QStringLiteral("nas.local"), QStringLiteral("oarko"))), QStringLiteral("pa ss"));
+        QCOMPARE(src->loginMounts.size(), 1);
+        QCOMPARE(src->loginMounts.first().password, QStringLiteral("pa ss"));
+        QCOMPARE(src->loginMounts.first().folder, QStringLiteral("/run/media/oarko/Media"));
+
+        // Its tile: in Network Shares, "At login", mounted.
+        selectTile(w, QStringLiteral("Media on nas.local"));
+        auto *model = w.findChild<InventoryModel *>();
+        QVERIFY(model);
+        const inventory::Item *item = model->item(model->indexOf(QStringLiteral("login:id1")));
+        QVERIFY(item);
+        QCOMPARE(item->title, QStringLiteral("Media on nas.local"));
+        QCOMPARE(item->startup, inventory::Startup::AtLogin);
+        QVERIFY(item->mounted);
+        screenshot(w, QStringLiteral("login-tile"));
+
+        // Unmount, then Mount Now: the password comes from the wallet.
+        w.unmountSelected();
+        QCOMPARE(src->loginUnmounts, QStringList{QStringLiteral("/run/media/oarko/Media")});
+        selectTile(w, QStringLiteral("Media on nas.local"));
+        w.mountSelected();
+        QCOMPARE(src->loginMounts.size(), 2);
+        QCOMPARE(src->loginMounts.last().password, QStringLiteral("pa ss"));
+
+        // Stop mounting at login: unmounted, gone from the list, password forgotten.
+        selectTile(w, QStringLiteral("Media on nas.local"));
+        bool clicked = false;
+        clickInNextDialog(QStringLiteral("Stop Mounting"), &clicked);
+        w.removeSelected();
+        QVERIFY(clicked);
+        QCOMPARE(src->loginUnmounts.size(), 2);
+        QVERIFY(src->logins.isEmpty());
+        QVERIFY(src->walletPasswords.isEmpty());
+    }
+
+    void loginShareWithTheWalletLocked()
+    {
+        auto *src = new FixtureSource(true);
+        loginshares::Share share;
+        share.id = QStringLiteral("a");
+        share.request.server = QStringLiteral("nas.local");
+        share.request.share = QStringLiteral("Media");
+        share.request.user = QStringLiteral("oarko");
+        share.request.folder = QStringLiteral("/run/media/oarko/Media");
+        src->logins = {share};
+        src->walletOpen = false;
+        MainWindow w(src);
+        w.show();
+        selectTile(w, QStringLiteral("Media on nas.local"));
+        // The password is asked for instead.
+        auto *timer = new QTimer(&w);
+        timer->setInterval(50);
+        connect(timer, &QTimer::timeout, this, [timer] {
+            if (auto *d = qobject_cast<QInputDialog *>(QApplication::activeModalWidget())) {
+                d->setTextValue(QStringLiteral("typed"));
+                d->accept();
+                timer->stop();
+            }
+        });
+        timer->start();
+        w.mountSelected();
+        QCOMPARE(src->loginMounts.size(), 1);
+        QCOMPARE(src->loginMounts.first().password, QStringLiteral("typed"));
+        QVERIFY(src->walletPasswords.isEmpty()); // a locked wallet isn't written to
+    }
+
+    void loginShareDialogChecksTheFolder()
+    {
+        auto *src = new FixtureSource(true);
+        MainWindow w(src);
+        w.show();
+        login::Request start;
+        start.protocol = login::Protocol::Nfs;
+        start.server = QStringLiteral("nas.local");
+        start.share = QStringLiteral("/export/photos");
+        start.folder = QStringLiteral("/run/media/oarko/photos");
+        QDialog *dlg = nullptr;
+        connect(&w, &MainWindow::loginMountOpened, this, [&dlg](QDialog *d) { dlg = d; });
+        w.addLoginShare(start);
+        QVERIFY(!dlg->findChild<QLineEdit *>(QStringLiteral("loginMount.password"))); // NFS: no password
+        dlg->findChild<QRadioButton *>(QStringLiteral("loginMount.inHome"))->setChecked(true);
+        dlg->findChild<QLineEdit *>(QStringLiteral("loginMount.homeFolder"))->setText(QStringLiteral("/home/oarko/no-such-folder-for-tests"));
+        dlg->accept();
+        QVERIFY(dlg->isVisible());
+        QVERIFY(dlg->findChild<QLabel *>(QStringLiteral("loginMount.error"))->text().contains(QLatin1String("doesn't exist")));
+        dlg->findChild<QLineEdit *>(QStringLiteral("loginMount.homeFolder"))->setText(QStringLiteral("/mnt/photos"));
+        dlg->accept();
+        QVERIFY(dlg->isVisible()); // outside the home folder
+        dlg->findChild<QRadioButton *>(QStringLiteral("loginMount.inMedia"))->setChecked(true);
+        dlg->findChild<QLineEdit *>(QStringLiteral("loginMount.name"))->setText(QStringLiteral("a/b"));
+        dlg->accept();
+        QVERIFY(dlg->isVisible()); // one folder name only
+        dlg->reject();
+        QVERIFY(src->logins.isEmpty());
+    }
+
+    void loginShareButtonOnlyForThoseAllowed()
+    {
+        for (bool admin : {true, false}) {
+            MainWindow w(new FixtureSource(admin));
+            QDialog *dlg = nullptr;
+            connect(&w, &MainWindow::connectOpened, this, [&dlg](QDialog *d) { dlg = d; });
+            w.connectToServer();
+            QVERIFY(dlg);
+            QCOMPARE(dlg->findChild<QPushButton *>(QStringLiteral("connect.atLogin"))->isVisibleTo(dlg), admin);
+            dlg->reject();
+        }
+    }
+
+    void driveAtLoginForRemovableDrives()
+    {
+        auto *src = new FixtureSource(true);
+        src->useReadmeData();
+        MainWindow w(src);
+        w.show();
+        auto *action = w.actionCollection()->action(QStringLiteral("drive_at_login"));
+        QVERIFY(action);
+        selectTile(w, QStringLiteral("Games")); // internal, in fstab
+        QVERIFY(!action->isVisible());
+        selectTile(w, QStringLiteral("Documents")); // USB, not in fstab
+        QVERIFY(action->isVisible());
+        QVERIFY(!action->isChecked());
+        action->trigger();
+        QVERIFY(src->drivesAtLogin.contains(QStringLiteral("/dev/sdd1")));
+        selectTile(w, QStringLiteral("Games"));
+        selectTile(w, QStringLiteral("Documents"));
+        QVERIFY(action->isChecked());
+        action->trigger();
+        QVERIFY(src->drivesAtLogin.isEmpty());
     }
 
     void standardUserSeesSettingsReadOnly()

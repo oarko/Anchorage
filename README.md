@@ -89,6 +89,20 @@ the catalogue covers about 390 mount options for 21 file systems, including SMB 
 - Mount errors are explained in plain language (NFS version not offered, access refused,
   wrong SMB login).
 
+**Mount at login** (members of `netmount` or `driveadmins`, and administrators)
+- **Mount at Login…** in Connect to Server (and in Dolphin's Anchorage menu on `smb://` and
+  `nfs://` folders) mounts a share *for you* every time you log in: in
+  `/run/media/<you>/<share>` (Dolphin lists it with your drives) or in an empty folder of
+  yours inside your home folder. Read-only and the SMB/NFS version can be chosen.
+- No password prompt at login. The share's password is kept in your wallet (KWallet), never
+  in a file; only you can open the mounted folder.
+- If the server can't be reached yet (Wi-Fi still connecting, laptop away from home),
+  Anchorage waits and tries again when the network changes. A locked wallet or a refused
+  password gives a notification with a **Mount…** button.
+- Your login mounts are unmounted when you log out of your last session.
+- Removable drives get **Mount at Login** too: it switches Plasma's own setting for that
+  drive (System Settings › Disks & Cameras › Device Auto-Mount).
+
 **In Dolphin and the Disks & Devices popup**
 - Right-click an `smb://` or `nfs://` folder → **Anchorage → Add to fstab…** or **Mount At…**:
   Connect to Server opens with that share (or just that folder of it) chosen; you type the
@@ -147,8 +161,8 @@ the catalogue covers about 390 mount options for 21 file systems, including SMB 
 Done for the beta: everything under [What works today](#what-works-today), and packages for
 Kubuntu 26.04 and Fedora 45/44. Next, roughly in this order:
 
-1. **"Mount on login"** for ordinary users (passwords in KWallet), and per-drive "allow users
-   to mount without a password" (then also in Dolphin's Anchorage menu).
+1. Per-drive "allow users to mount without a password" (then also in Dolphin's Anchorage
+   menu).
 2. **Finding servers** inside Anchorage too (mDNS, WS-Discovery); for now, Dolphin's Network
    view does that.
 3. Mounting new "Also show it at…" places right after Apply.
@@ -204,7 +218,7 @@ On Fedora (`sudo dnf remove anchorage`), the package can't ask, so it always kee
 ```sh
 sudo apt install build-essential cmake ninja-build extra-cmake-modules qt6-base-dev qt6-tools-dev \
   libkf6coreaddons-dev libkf6i18n-dev libkf6xmlgui-dev libkf6widgetsaddons-dev libkf6auth-dev \
-  libkf6itemviews-dev libkf6colorscheme-dev libkf6solid-dev libkf6dbusaddons-dev pkg-config libsmbclient-dev
+  libkf6itemviews-dev libkf6colorscheme-dev libkf6solid-dev libkf6dbusaddons-dev libkf6wallet-dev libkf6notifications-dev pkg-config libsmbclient-dev
 ```
 
 ```sh
@@ -238,6 +252,9 @@ Thank you for trying it! Use a virtual machine or a spare computer: Anchorage ed
 - **Connect to Server…** with your NAS or another computer's shared folders (SMB or NFS),
   save the login and add the share. Then restart and check it came back.
 - Show a drive (or one folder on it) at a second place with **Also show it at…**.
+- **Mount at Login…** a share of yours (you need to be in `netmount`, see below), then log out
+  and in again: it should be there, without a password prompt, and gone after you log out.
+  Try it on a laptop away from home too, and with a wrong password.
 - In Dolphin, right-click a share (Network view or `smb://…`) and a local folder, and try the
   **Anchorage** submenu; and **Set up in Anchorage…** in the Disks & Devices popup.
 - Change something, look at the Backups page, and restore an older version.
@@ -257,8 +274,7 @@ Thank you for trying it! Use a virtual machine or a spare computer: Anchorage ed
   for `nas.local`, even if they are the same computer. If an entry says its login isn't saved
   yet, edit it and type the password.
 - Not there yet: finding servers inside Anchorage (use Dolphin's Network view and its
-  Anchorage menu), and mounting shares at login with a password from KWallet (see
-  [Roadmap](#roadmap)).
+  Anchorage menu); see [Roadmap](#roadmap).
 
 **If something goes wrong**
 - Use **Undo** after a failed test mount, or restore a backup from the Backups page.

@@ -19,5 +19,7 @@ inline constexpr std::string_view backupDir = ANCHORAGE_CONFIG_DIR "/backups";
 inline constexpr std::string_view credentialsDir = ANCHORAGE_CONFIG_DIR "/credentials";
 inline constexpr std::string_view configFile = ANCHORAGE_CONFIG_DIR "/config";
 inline constexpr std::string_view blockedPathsFile = ANCHORAGE_CONFIG_DIR "/blocked-paths";
+// Mount at login (SPEC §11a): temporary password files and each person's record.
+inline constexpr std::string_view runDir = "/run/" ANCHORAGE_APP_BINARY;
 inline constexpr std::string_view polkitRulesFile = "/etc/polkit-1/rules.d/60-" ANCHORAGE_APP_BINARY ".rules";
 }

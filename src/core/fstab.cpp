@@ -145,7 +145,7 @@ QList<Issue> validate(const Entry &entry)
     }
     checkText(issues, QStringLiteral("mountPoint"), entry.mountPoint, QStringLiteral("Mount point"));
 
-    static const QRegularExpression typeRe(QStringLiteral("^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$"));
+    static const QRegularExpression typeRe(QRegularExpression::anchoredPattern(QStringLiteral("^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$")));
     if (!typeRe.match(entry.type).hasMatch()) {
         error(QStringLiteral("type"), QStringLiteral("Filesystem type must be letters, digits and . _ + - (e.g. ext4, nfs4, fuse.sshfs)."));
     }

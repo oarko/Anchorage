@@ -26,6 +26,16 @@ enum class Startup {
     AtBoot, // mounted while the computer starts
     OnFirstAccess, // noauto + x-systemd.automount
     WhenAsked, // noauto: mounted only when someone mounts it (Dolphin, the mount command)
+    AtLogin, // one of the person's own login mounts (SPEC §11a), not in fstab
+};
+
+// One of the person's shares mounted at login (SPEC §11a), as the window knows it.
+struct LoginEntry {
+    QString id; // loginshares::Share::id
+    QString title; // "Media on nas.local"
+    QString source; // //nas.local/Media or nas.local:/export
+    QString type; // cifs or nfs
+    QString folder;
 };
 
 struct Item {
@@ -48,6 +58,7 @@ struct Item {
     Startup startup = Startup::NotInFstab;
     bool userMountable = false; // fstab options user/users/owner
     bool orphanedBind = false; // a bind whose drive is no longer in fstab (binds::orphaned)
+    QString loginId; // set for login mounts (Startup::AtLogin)
     qint64 size = -1; // file system size, if known
     qint64 used = -1;
 };
@@ -56,7 +67,9 @@ struct Item {
 // refers to `volume`.
 bool specMatches(const QString &spec, const drives::Volume &volume);
 
-QList<Item> build(const fstab::File &fstab, const QList<drives::Volume> &volumes, const QList<mounts::Mount> &mounts);
+// `logins`: the person's login mounts; each claims what is mounted at its folder.
+QList<Item> build(const fstab::File &fstab, const QList<drives::Volume> &volumes, const QList<mounts::Mount> &mounts,
+                  const QList<LoginEntry> &logins = {});
 
 // Dolphin's "Show in Anchorage" (SPEC §12): the index of the item whose folder holds `path`
 // (where it is mounted now, else its fstab mount point; the longest match wins), or -1.

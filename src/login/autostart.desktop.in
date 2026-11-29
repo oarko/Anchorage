@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=@APP_NAME@ login mounts
+Comment=Mounts your network shares when you log in
+Exec=@LOGIN_PATH@
+Icon=@APP_ID@
+OnlyShowIn=KDE;
+NoDisplay=true
+X-KDE-autostart-phase=2

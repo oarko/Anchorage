@@ -4,7 +4,7 @@ Name=@APP_NAME@
 MimeType=inode/directory;
 X-KDE-Protocols=smb,nfs
 X-KDE-Submenu=@APP_NAME@
-Actions=addShare;mountShare;
+Actions=addShare;mountShare;loginShare;
 Icon=@APP_ID@
 
 [Desktop Action addShare]
@@ -16,3 +16,8 @@ Exec=@APP_BINARY@ --add-share %u
 Name=Mount At…
 Icon=media-mount
 Exec=@APP_BINARY@ --mount-share %u
+
+[Desktop Action loginShare]
+Name=Mount at Login…
+Icon=system-log-out
+Exec=@APP_BINARY@ --login-share %u

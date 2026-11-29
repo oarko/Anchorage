@@ -1,0 +1,5 @@
+# Mount at login (SPEC §11a): when a person's last session ends and their systemd manager
+# stops, unmount the network shares Anchorage mounted for them at login. "+" runs it as
+# root (user@.service itself runs as the person); "-" keeps a failure from mattering.
+[Service]
+ExecStopPost=-+@LOGOUT_PATH@ %i
