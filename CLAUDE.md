@@ -201,6 +201,11 @@ These come from the user's requirements and apply to every change:
   `LSAN_OPTIONS=suppressions=$PWD/tests/guitest.lsan.supp`.
 - `KCategorizedView` (KF 6.24) crashes (ASan: negative-size-param) when a filter change
   removes rows across categories; `InventoryFilter` uses `invalidate()` instead.
+  It also keeps the hovered tile as a plain `QModelIndex` across model resets; the next
+  Leave event reads freed proxy memory (beta3 crash on unmount under a context menu).
+  MainWindow sends a Leave before every reset/layout change/removal. Guitest
+  `hoveredTileSurvivesReload` only crashes without the fix when freed memory is scribbled:
+  `ASAN_OPTIONS=max_free_fill_size=65536:free_fill_byte=190` (ASan can't see reads inside Qt).
 - **End-to-end** (real KAuth -> D-Bus -> polkit -> installed helper): `tests/vm/e2e.sh`
   (~8 min; `--keep` leaves the VM up for investigating). It resets the VM, builds and
   installs Anchorage there, creates test users alice/nora/dana/sam (standard/netmount/

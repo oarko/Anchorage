@@ -152,6 +152,17 @@ MainWindow::MainWindow(DataSource *source, QWidget *parent)
     m_tiles->setMouseTracking(true);
     m_tiles->setSelectionMode(QAbstractItemView::SingleSelection);
     m_tiles->setContextMenuPolicy(Qt::CustomContextMenu);
+    // KCategorizedView remembers the tile under the mouse as a plain QModelIndex and does not
+    // forget it when the model changes; its next Leave event then reads freed proxy memory
+    // (crash after an unmount reloaded the tiles under an open context menu, beta3). A Leave
+    // sent while the index is still valid makes the view forget it; moving the mouse sets it again.
+    const auto forgetHover = [this] {
+        QEvent leave(QEvent::Leave);
+        QCoreApplication::sendEvent(m_tiles, &leave);
+    };
+    connect(m_filter, &QAbstractItemModel::modelAboutToBeReset, this, forgetHover);
+    connect(m_filter, &QAbstractItemModel::layoutAboutToBeChanged, this, forgetHover);
+    connect(m_filter, &QAbstractItemModel::rowsAboutToBeRemoved, this, forgetHover);
     tilesLayout->addWidget(m_banner);
     tilesLayout->addWidget(m_tiles, 1);
     m_backups = new BackupsPage(m_source, m_pages);
