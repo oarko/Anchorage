@@ -9,7 +9,7 @@ mount it", "only the owner can open the files"). Anchorage writes the matching `
 line, checks it, backs up the old file and test-mounts the result. Every option is explained:
 the catalogue covers about 390 mount options for 21 file systems, including SMB and NFS.
 
-> **Status: beta (0.9.0~beta3).** The core works and is tested heavily, including against
+> **Status: beta (0.9.0~beta4).** The core works and is tested heavily, including against
 > real drives and real file servers, on Kubuntu 26.04 and Fedora 45/44 (SELinux on). Packages
 > are on the [release page](#installing-the-beta-kubuntu-2604-fedora-45-and-44). Server
 > discovery, "mount on login" and desktop integration are still to come (see
@@ -179,16 +179,16 @@ The full design, including every agreed decision, is in [`docs/SPEC.md`](docs/SP
 > turn that off for each version).
 
 Download the package for your system, and its `.sha256` file, from the
-[GitHub release](https://github.com/oarko/Anchorage/releases/tag/v0.9.0-beta3) and install it
+[GitHub release](https://github.com/oarko/Anchorage/releases/tag/v0.9.0-beta4) and install it
 with your package manager, which also installs the KDE libraries it needs:
 
 ```sh
 # optional: check the download (it prints "OK")
-sha256sum -c anchorage_0.9.0-beta3_amd64.deb.sha256
-sha256sum -c anchorage-0.9.0-beta3-1.fc45.x86_64.rpm.sha256
+sha256sum -c anchorage_0.9.0-beta4_amd64.deb.sha256
+sha256sum -c anchorage-0.9.0-beta4-1.fc45.x86_64.rpm.sha256
 
-sudo apt install ./anchorage_0.9.0-beta3_amd64.deb      # Kubuntu / Ubuntu 26.04
-sudo dnf install ./anchorage-0.9.0-beta3-1.fc45.x86_64.rpm   # Fedora 45 (fc44: Fedora 44)
+sudo apt install ./anchorage_0.9.0-beta4_amd64.deb      # Kubuntu / Ubuntu 26.04
+sudo dnf install ./anchorage-0.9.0-beta4-1.fc45.x86_64.rpm   # Fedora 45 (fc44: Fedora 44)
 ```
 
 Then open **Anchorage** from the application menu. As an administrator (a member of `sudo`, or
